@@ -6,7 +6,7 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v35'
+    version: 'v36'
   };
 
   WorldArt.preloadAssets = function () {

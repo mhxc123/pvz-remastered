@@ -413,7 +413,7 @@ window.PVZ = window.PVZ || {};
         starters.forEach((pid, i) => {
           this.conveyorCards.push({ uid: `boss_${Date.now()}_${i}`, plantId: pid, x: 10 + i * 64 });
         });
-        this.conveyorTimer = 2.0;
+        this.conveyorTimer = 3.8;
         Audio.startBGM('boss');
         this.beginReadySequence();
         return;
@@ -1377,7 +1377,7 @@ window.PVZ = window.PVZ || {};
         for (let i = 0; i < this.conveyorCards.length; i++) {
           const card = this.conveyorCards[i];
           const minX = 6 + i * cardStride;
-          if (card.x > minX) card.x = Math.max(minX, card.x - 160 * dt);
+          if (card.x > minX) card.x = Math.max(minX, card.x - 85 * dt);
         }
         this.ui.renderConveyorBelt();
         return;
@@ -1396,11 +1396,12 @@ window.PVZ = window.PVZ || {};
             'threepeater', 'potatomine', 'gatlingpea', 'wintermelon', 'cobcannon'
           ];
       if (this.conveyorTimer <= 0 && this.conveyorCards.length < 8) {
+        // 对齐原版 PvZ1 舒缓发牌节奏（Boss 战约 4.2 秒一张，滚球 2.8~4.0 秒，常规传送带 3.6~5.0 秒）
         this.conveyorTimer = isBowling
-          ? Math.max(1.5, 2.3 - this.waveIndex * 0.05)
+          ? Math.max(2.8, 4.0 - this.waveIndex * 0.06)
           : isBoss
-            ? 2.1
-            : Math.max(2.2, 3.4 - this.waveIndex * 0.06);
+            ? 4.2
+            : Math.max(3.6, 5.0 - this.waveIndex * 0.06);
         let pid = pool[Math.floor(Math.random() * pool.length)];
         // Boss 战智能保底：僵王蓄力火球/冰球时若传送带没有对应克制卡，立刻补发！
         if (isBoss) {
@@ -1421,7 +1422,8 @@ window.PVZ = window.PVZ || {};
         const card = this.conveyorCards[i];
         const minX = 6 + i * cardStride;
         if (card.x > minX) {
-          card.x = Math.max(minX, card.x - 115 * dt);
+          // 对齐原版 PvZ1 传送带平滑滑行速度（52px/s，方便从容点击拿牌）
+          card.x = Math.max(minX, card.x - 52 * dt);
         }
       }
       this.ui.renderConveyorBelt();
