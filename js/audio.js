@@ -1,0 +1,561 @@
+window.PVZ = window.PVZ || {};
+
+(function () {
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.bgmTimer = null;
+      this.bgmStep = 0;
+      this.currentTheme = null;
+      this.masterGain = null;
+      this.compressor = null;
+      this.bgmGain = null;
+      this.sfxGain = null;
+      this.noiseBuffer = null;
+      this._sfxLast = {};
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (!this.ctx) return;
+          if (document.hidden) this.ctx.suspend().catch(() => {});
+          else if (!this.muted) this.ctx.resume().catch(() => {});
+        });
+      }
+    }
+
+    ensureContext() {
+      if (this.muted) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -14;
+        this.compressor.knee.value = 18;
+        this.compressor.ratio.value = 8;
+        this.compressor.attack.value = 0.004;
+        this.compressor.release.value = 0.14;
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.72;
+        this.masterGain.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
+
+        this.bgmGain = this.ctx.createGain();
+        this.bgmGain.gain.value = 0.22;
+        this.bgmGain.connect(this.masterGain);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = 0.65;
+        this.sfxGain.connect(this.masterGain);
+
+        // 预分配 2 秒共享白噪声缓冲，彻底消灭高频音效 GC 抖动
+        const len = Math.floor(this.ctx.sampleRate * 2.0);
+        this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const ch = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    _canPlay(key, minGapMs) {
+      const now = performance.now();
+      if (now - (this._sfxLast[key] || 0) < minGapMs) return false;
+      this._sfxLast[key] = now;
+      return true;
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (!this.muted) this.ensureContext();
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime);
+      }
+      return this.muted;
+    }
+
+    // 播放合成音符
+    playTone(freq, duration, type = 'triangle', volume = 0.25, dest = 'sfx', slideTo = null, delay = 0) {
+      const ctx = this.ensureContext();
+      if (!ctx || !freq) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(dest === 'bgm' ? this.bgmGain : this.sfxGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    playNoise(duration, volume = 0.25, filterFreq = 800, filterType = 'lowpass', delay = 0) {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.noiseBuffer) return;
+      const now = ctx.currentTime + delay;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(filterFreq, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      const offset = Math.random() * Math.max(0.1, 1.9 - duration);
+      src.start(now, offset, Math.min(duration + 0.02, 1.95));
+    }
+
+    // ==================== 背景音乐序列器 ====================
+    startBGM(theme = 'day') {
+      if (this.currentTheme === theme && this.bgmTimer) return;
+      this.stopBGM();
+      this.currentTheme = theme;
+      this.bgmStep = 0;
+
+      // 原创俏皮花园风旋律（马林巴 + 拨弦贝斯）
+      const themes = {
+        menu: {
+          tempo: 250,
+          melody: [392, 0, 440, 494, 523, 0, 494, 440, 392, 0, 330, 392, 440, 0, 0, 0],
+          bass: [196, 0, 147, 0, 131, 0, 147, 0, 196, 0, 165, 0, 147, 0, 196, 0]
+        },
+        day: {
+          tempo: 220,
+          melody: [
+            330, 0, 392, 440, 494, 0, 440, 392,
+            349, 0, 440, 523, 494, 0, 392, 0,
+            330, 0, 392, 494, 587, 0, 523, 494,
+            440, 392, 349, 330, 294, 0, 0, 0
+          ],
+          bass: [
+            165, 0, 247, 0, 165, 0, 247, 0,
+            175, 0, 262, 0, 196, 0, 247, 0,
+            165, 0, 247, 0, 196, 0, 294, 0,
+            175, 0, 147, 0, 165, 0, 196, 0
+          ]
+        },
+        night: {
+          tempo: 265,
+          melody: [
+            294, 0, 349, 0, 440, 415, 349, 0,
+            262, 0, 330, 0, 392, 349, 330, 0,
+            294, 349, 440, 523, 466, 0, 440, 349,
+            330, 0, 277, 0, 294, 0, 0, 0
+          ],
+          bass: [
+            147, 0, 220, 0, 147, 0, 220, 0,
+            131, 0, 196, 0, 131, 0, 196, 0,
+            117, 0, 175, 0, 117, 0, 175, 0,
+            110, 0, 165, 0, 147, 0, 110, 0
+          ]
+        },
+        pool: {
+          tempo: 205,
+          melody: [
+            523, 0, 440, 523, 659, 0, 587, 523,
+            440, 0, 392, 440, 523, 0, 0, 0,
+            587, 0, 523, 587, 698, 0, 659, 587,
+            523, 494, 440, 392, 523, 0, 0, 0
+          ],
+          bass: [
+            131, 0, 196, 0, 262, 0, 196, 0,
+            175, 0, 220, 0, 196, 0, 131, 0,
+            147, 0, 220, 0, 175, 0, 262, 0,
+            196, 0, 147, 0, 131, 0, 196, 0
+          ]
+        },
+        roof: {
+          tempo: 185,
+          melody: [
+            392, 440, 494, 0, 587, 0, 523, 494,
+            440, 0, 392, 440, 494, 0, 392, 0,
+            523, 587, 659, 0, 784, 0, 659, 587,
+            523, 494, 440, 392, 440, 0, 0, 0
+          ],
+          bass: [
+            196, 0, 247, 0, 294, 0, 247, 0,
+            165, 0, 220, 0, 196, 0, 147, 0,
+            131, 0, 196, 0, 262, 0, 196, 0,
+            175, 0, 196, 0, 147, 0, 196, 0
+          ]
+        },
+        fog: {
+          tempo: 255,
+          melody: [
+            311, 0, 349, 0, 392, 370, 311, 0,
+            262, 0, 311, 0, 349, 0, 294, 0,
+            311, 349, 392, 466, 440, 0, 392, 349,
+            311, 0, 277, 294, 311, 0, 0, 0
+          ],
+          bass: [
+            131, 0, 196, 0, 155, 0, 196, 0,
+            117, 0, 175, 0, 131, 0, 175, 0,
+            123, 0, 185, 0, 131, 0, 196, 0,
+            110, 0, 165, 0, 131, 0, 98, 0
+          ]
+        },
+        whack: {
+          tempo: 160,
+          melody: [
+            523, 0, 659, 587, 523, 0, 392, 440,
+            494, 0, 587, 523, 494, 0, 392, 0,
+            523, 659, 784, 0, 659, 587, 523, 440,
+            587, 523, 494, 440, 523, 0, 0, 0
+          ],
+          bass: [
+            131, 0, 196, 0, 131, 0, 196, 0,
+            147, 0, 220, 0, 196, 0, 147, 0,
+            131, 0, 196, 0, 175, 0, 262, 0,
+            196, 0, 147, 0, 131, 0, 196, 0
+          ]
+        },
+        boss: {
+          tempo: 150,
+          melody: [
+            220, 0, 262, 247, 220, 0, 330, 0,
+            311, 294, 262, 247, 220, 0, 196, 0,
+            220, 262, 330, 392, 370, 0, 330, 294,
+            262, 247, 220, 196, 220, 0, 0, 0
+          ],
+          bass: [
+            110, 110, 0, 110, 131, 0, 123, 0,
+            110, 110, 0, 110, 98, 0, 110, 0,
+            110, 110, 0, 131, 147, 0, 131, 0,
+            98, 0, 110, 0, 110, 0, 82, 0
+          ]
+        }
+      };
+
+      const data = themes[theme] || themes.day;
+      this.bgmTimer = setInterval(() => {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+        const i = this.bgmStep % data.melody.length;
+        const m = data.melody[i];
+        const b = data.bass[i];
+        if (m) {
+          const wave = theme === 'night' ? 'sine' : 'triangle';
+          this.playTone(m, 0.22, wave, 0.22, 'bgm');
+          if (theme === 'pool') this.playTone(m * 2, 0.1, 'sine', 0.06, 'bgm');
+        }
+        if (b) {
+          this.playTone(b, 0.26, 'sine', 0.34, 'bgm');
+        }
+        this.bgmStep++;
+      }, data.tempo);
+    }
+
+    stopBGM() {
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      this.currentTheme = null;
+    }
+
+    // ==================== 游戏音效库 ====================
+    sfxPlant(isWater = false) {
+      if (isWater) {
+        this.playTone(260, 0.14, 'sine', 0.25, 'sfx', 520);
+        this.playNoise(0.14, 0.18, 1200, 'bandpass');
+      } else {
+        this.playTone(150, 0.11, 'triangle', 0.35, 'sfx', 80);
+        this.playNoise(0.09, 0.2, 500, 'lowpass');
+      }
+    }
+
+    sfxShovel() {
+      this.playNoise(0.11, 0.24, 900, 'bandpass');
+      this.playTone(320, 0.09, 'sawtooth', 0.12, 'sfx', 180);
+    }
+
+    sfxSun() {
+      if (!this._canPlay('sun', 40)) return;
+      this.playTone(660, 0.11, 'sine', 0.24, 'sfx');
+      this.playTone(880, 0.16, 'sine', 0.26, 'sfx', null, 0.06);
+      this.playTone(1175, 0.18, 'triangle', 0.16, 'sfx', null, 0.12);
+    }
+
+    sfxShoot(kind = 'pea') {
+      if (!this._canPlay('shoot', 45)) return;
+      if (kind === 'ice') {
+        this.playTone(720, 0.09, 'sine', 0.18, 'sfx', 480);
+      } else if (kind === 'spore') {
+        this.playTone(520, 0.07, 'triangle', 0.15, 'sfx', 320);
+      } else {
+        this.playTone(430, 0.08, 'triangle', 0.18, 'sfx', 210);
+      }
+    }
+
+    sfxIgnite() {
+      if (!this._canPlay('ignite', 60)) return;
+      this.playNoise(0.11, 0.16, 1400, 'bandpass');
+      this.playTone(240, 0.1, 'sawtooth', 0.1, 'sfx', 420);
+    }
+
+    sfxHit(armor = null) {
+      if (!this._canPlay('hit', 36)) return;
+      if (armor === 'bucket' || armor === 'door' || armor === 'helmet') {
+        this.playTone(980 + Math.random() * 160, 0.08, 'square', 0.12, 'sfx', 640);
+        this.playTone(1420, 0.05, 'triangle', 0.08, 'sfx');
+      } else if (armor === 'cone') {
+        this.playTone(360, 0.07, 'triangle', 0.16, 'sfx', 230);
+      } else {
+        this.playTone(210 + Math.random() * 45, 0.06, 'sine', 0.16, 'sfx', 110);
+      }
+    }
+
+    sfxChomp() {
+      if (!this._canPlay('chomp', 90)) return;
+      this.playNoise(0.08, 0.22, 650, 'lowpass');
+      this.playTone(165, 0.09, 'sawtooth', 0.12, 'sfx', 95);
+    }
+
+    sfxExplosion(heavy = true) {
+      this.playNoise(heavy ? 0.6 : 0.38, heavy ? 0.52 : 0.38, 420, 'lowpass');
+      this.playTone(heavy ? 120 : 160, heavy ? 0.48 : 0.3, 'sawtooth', 0.35, 'sfx', 32);
+    }
+
+    sfxVault() {
+      this.playTone(280, 0.22, 'sine', 0.22, 'sfx', 620);
+    }
+
+    sfxEnrage() {
+      this.playTone(220, 0.14, 'sawtooth', 0.24, 'sfx', 480);
+      this.playTone(360, 0.2, 'sawtooth', 0.2, 'sfx', 190, 0.1);
+    }
+
+    sfxLawnmower() {
+      this.playTone(95, 0.45, 'sawtooth', 0.26, 'sfx', 220);
+      this.playNoise(0.45, 0.22, 700, 'bandpass');
+    }
+
+    sfxPlantFood() {
+      const notes = [523, 659, 784, 1046];
+      notes.forEach((n, idx) => {
+        this.playTone(n, 0.18, 'triangle', 0.24, 'sfx', null, idx * 0.06);
+      });
+    }
+
+    sfxWaveHorn() {
+      this.playTone(196, 0.45, 'sawtooth', 0.24, 'sfx', 185);
+      this.playTone(147, 0.65, 'sawtooth', 0.26, 'sfx', 138, 0.28);
+    }
+
+    sfxZombieGroan() {
+      const base = 115 + Math.random() * 35;
+      this.playTone(base, 0.32, 'sawtooth', 0.13, 'sfx', base * 0.72);
+    }
+
+    sfxReady() {
+      this.playTone(440, 0.14, 'triangle', 0.22, 'sfx');
+      this.playTone(554, 0.14, 'triangle', 0.22, 'sfx', null, 0.22);
+      this.playTone(659, 0.26, 'triangle', 0.28, 'sfx', null, 0.44);
+    }
+
+    sfxWin() {
+      const notes = [523, 659, 784, 1046, 988, 1046];
+      notes.forEach((n, i) => {
+        this.playTone(n, i === 5 ? 0.5 : 0.18, 'triangle', 0.28, 'sfx', null, i * 0.13);
+      });
+    }
+
+    sfxLose() {
+      const notes = [330, 311, 294, 247, 196];
+      notes.forEach((n, i) => {
+        this.playTone(n, 0.35, 'sawtooth', 0.24, 'sfx', n * 0.88, i * 0.22);
+      });
+    }
+
+    sfxError() {
+      this.playTone(160, 0.12, 'square', 0.15, 'sfx', 120);
+    }
+
+    sfxCoin(isDiamond = false) {
+      if (isDiamond) {
+        [987, 1318, 1568, 2093].forEach((n, i) => this.playTone(n, 0.16, 'sine', 0.22, 'sfx', null, i * 0.05));
+      } else {
+        this.playTone(988, 0.09, 'sine', 0.22, 'sfx');
+        this.playTone(1319, 0.18, 'triangle', 0.24, 'sfx', null, 0.06);
+      }
+    }
+
+    sfxMelonLob() {
+      this.playTone(220, 0.16, 'sine', 0.24, 'sfx', 420);
+    }
+
+    sfxMelonSplash(isIce = false) {
+      this.playNoise(0.18, 0.28, isIce ? 1800 : 620, isIce ? 'bandpass' : 'lowpass');
+      this.playTone(isIce ? 620 : 190, 0.14, 'triangle', 0.22, 'sfx', isIce ? 260 : 85);
+    }
+
+    sfxSquash() {
+      this.playTone(240, 0.18, 'sawtooth', 0.25, 'sfx', 55);
+      this.playNoise(0.24, 0.36, 480, 'lowpass');
+    }
+
+    sfxShopBuy() {
+      [523, 659, 784, 1046].forEach((n, i) => this.playTone(n, 0.16, 'triangle', 0.25, 'sfx', null, i * 0.065));
+    }
+
+    sfxFreeze() {
+      this.playTone(1046, 0.35, 'sine', 0.28, 'sfx', 520);
+      this.playNoise(0.32, 0.24, 2400, 'highpass');
+    }
+
+    sfxHypno() {
+      [392, 466, 554, 659, 784].forEach((n, i) => this.playTone(n, 0.14, 'sine', 0.2, 'sfx', n * 1.15, i * 0.05));
+    }
+
+    sfxMagnet() {
+      this.playTone(260, 0.24, 'sawtooth', 0.18, 'sfx', 680);
+    }
+
+    sfxStar() {
+      this.playTone(880, 0.09, 'triangle', 0.16, 'sfx', 1320);
+    }
+
+    sfxCobLaunch() {
+      this.playNoise(0.32, 0.34, 650, 'bandpass');
+      this.playTone(180, 0.34, 'sawtooth', 0.26, 'sfx', 520);
+    }
+
+    sfxFume() {
+      this.playNoise(0.16, 0.2, 950, 'bandpass');
+      this.playTone(210, 0.14, 'sine', 0.14, 'sfx', 140);
+    }
+
+    sfxVaseBreak() {
+      this.playNoise(0.18, 0.34, 1500, 'bandpass');
+      this.playTone(460, 0.12, 'triangle', 0.22, 'sfx', 180);
+      this.playTone(720, 0.08, 'sine', 0.14, 'sfx', 320, 0.04);
+    }
+
+    sfxUmbrellaBounce() {
+      this.playTone(240, 0.28, 'sine', 0.28, 'sfx', 860);
+      this.playTone(520, 0.18, 'triangle', 0.2, 'sfx', 1040, 0.06);
+    }
+
+    sfxBungeeYell() {
+      this.playTone(580, 0.24, 'sawtooth', 0.18, 'sfx', 240);
+      this.playTone(420, 0.22, 'triangle', 0.15, 'sfx', 680, 0.14);
+    }
+
+    sfxBasketball() {
+      this.playTone(210, 0.14, 'sine', 0.22, 'sfx', 110);
+      this.playNoise(0.1, 0.14, 520, 'lowpass');
+    }
+
+    sfxBossStomp() {
+      this.playNoise(0.45, 0.48, 260, 'lowpass');
+      this.playTone(95, 0.42, 'sawtooth', 0.34, 'sfx', 34);
+    }
+
+    sfxBossBall(isIce = false) {
+      if (isIce) {
+        this.playTone(780, 0.42, 'sine', 0.26, 'sfx', 240);
+        this.playNoise(0.35, 0.24, 2100, 'highpass');
+      } else {
+        this.playNoise(0.42, 0.38, 600, 'bandpass');
+        this.playTone(170, 0.38, 'sawtooth', 0.28, 'sfx', 65);
+      }
+    }
+
+    sfxBrainEat() {
+      [440, 554, 659, 880].forEach((n, i) => this.playTone(n, 0.18, 'triangle', 0.25, 'sfx', null, i * 0.07));
+    }
+
+    sfxBloverWind() {
+      this.playNoise(0.95, 0.38, 1200, 'bandpass');
+      this.playTone(260, 0.85, 'sine', 0.18, 'sfx', 680);
+    }
+
+    sfxBalloonPop() {
+      this.playNoise(0.11, 0.38, 1900, 'highpass');
+      this.playTone(620, 0.08, 'triangle', 0.25, 'sfx', 140);
+    }
+
+    sfxDigTunnel() {
+      this.playNoise(0.16, 0.2, 420, 'lowpass');
+      this.playTone(130, 0.14, 'sawtooth', 0.12, 'sfx', 90);
+    }
+
+    sfxBowlingRoll() {
+      this.playTone(135, 0.18, 'triangle', 0.22, 'sfx', 95);
+      this.playNoise(0.16, 0.12, 360, 'lowpass');
+    }
+
+    sfxBowlingHit(combo = 1) {
+      const pitch = 280 + Math.min(6, combo) * 85;
+      this.playTone(pitch, 0.14, 'triangle', 0.3, 'sfx', pitch * 1.45);
+      this.playNoise(0.1, 0.24, 900, 'bandpass');
+    }
+
+    sfxWhack(combo = 1) {
+      const pitch = 190 + Math.min(8, combo) * 42;
+      this.playNoise(0.11, 0.34, 650, 'lowpass');
+      this.playTone(pitch, 0.12, 'triangle', 0.34, 'sfx', pitch * 0.45);
+      this.playTone(pitch * 2.1, 0.09, 'sine', 0.18, 'sfx', pitch * 2.8, 0.03);
+    }
+
+    sfxJackBoxTick(step = 0) {
+      const notes = [392, 440, 494, 523, 587, 659, 784];
+      const f = notes[step % notes.length];
+      this.playTone(f, 0.12, 'square', 0.14, 'sfx', f * 1.04);
+    }
+
+    sfxLadderPlace() {
+      this.playNoise(0.14, 0.28, 1300, 'bandpass');
+      this.playTone(640, 0.09, 'square', 0.14, 'sfx', 380);
+      this.playTone(880, 0.08, 'triangle', 0.12, 'sfx', 520, 0.06);
+    }
+
+    sfxRakeSnap() {
+      this.playNoise(0.16, 0.34, 900, 'bandpass');
+      this.playTone(540, 0.14, 'sawtooth', 0.22, 'sfx', 140);
+      this.playTone(220, 0.16, 'triangle', 0.24, 'sfx', 80, 0.05);
+    }
+
+    sfxDaveTalk() {
+      [280, 340, 240, 390].forEach((f, i) => {
+        this.playTone(f, 0.08, 'sawtooth', 0.1, 'sfx', f * 0.85, i * 0.07);
+      });
+    }
+
+    sfxFusion(isUltimate = false) {
+      const notes = isUltimate ? [392, 523, 659, 784, 1046] : [330, 440, 554, 659];
+      notes.forEach((f, i) => {
+        this.playTone(f, 0.24, 'triangle', 0.28, 'sfx', f * 1.06, i * 0.055);
+        this.playTone(f * 2, 0.14, 'sine', 0.12, 'sfx', null, i * 0.055);
+      });
+      this.playNoise(0.22, 0.2, 1800, 'bandpass');
+    }
+
+    sfxMysteryOpen(isJackpot = false) {
+      const notes = isJackpot ? [523, 659, 784, 1046] : [392, 523, 659];
+      notes.forEach((f, i) => this.playTone(f, 0.16, 'sine', 0.24, 'sfx', f * 1.08, i * 0.06));
+    }
+
+    sfxDoomNuke() {
+      this.playNoise(0.85, 0.55, 220, 'lowpass');
+      this.playTone(130, 0.72, 'sawtooth', 0.42, 'sfx', 32);
+      this.playTone(260, 0.55, 'triangle', 0.26, 'sfx', 55, 0.08);
+    }
+  }
+
+  window.PVZ.Audio = new SoundEngine();
+})();

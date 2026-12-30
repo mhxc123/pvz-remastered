@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>植物大战僵尸：花园重制版 | PvZ Garden Remastered</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%234fa828'/%3E%3Ccircle cx='32' cy='32' r='18' fill='%23ffd43b'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%237a4104'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css?v=30">
+</head>
+<body>
+  <div id="app">
+    <!-- 等比自适应 1280x720 逻辑舞台容器，确保任何分辨率下 HUD 零重叠零裁切 -->
+    <div id="stage-outer">
+      <div id="stage-inner">
+        <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+        <!-- 顶部战斗 HUD（严格位于 y: 0..104 区域，绝不遮挡第 0 路草坪） -->
+        <div id="battle-hud" class="hidden">
+          <div id="hud-top-bar">
+            <!-- 左侧：经典阳光卡槽 OR 传送带模式 -->
+            <div id="hud-left-cluster">
+              <div id="seed-bank">
+                <div id="sun-counter" title="当前阳光">
+                  <div class="sun-icon-wrap">
+                    <div class="sun-orb-ui"></div>
+                  </div>
+                  <div id="sun-value">50</div>
+                </div>
+                <div id="seed-slots"></div>
+              </div>
+
+              <!-- 传送带大乱斗专用顶部轨道 -->
+              <div id="conveyor-belt" class="hidden">
+                <div class="conveyor-badge">⚙️ 传送带</div>
+                <div id="conveyor-track"></div>
+              </div>
+
+              <!-- 铁铲 + 能量豆 -->
+              <div id="tool-rack">
+                <button id="shovel-btn" class="tool-btn" title="铁铲：铲除植物 (快捷键 S)">
+                  <span class="shovel-graphic">⛏️</span>
+                  <span class="tool-label">铁铲</span>
+                </button>
+                <div id="plant-food-rack" title="能量豆：施放终极技 (快捷键 F)">
+                  <div class="pf-slots" id="pf-slots"></div>
+                  <span class="tool-label">能量豆</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右上角控制栏 + 金币显示 -->
+            <div id="top-controls">
+              <div id="hud-coin-pill" title="当前金币，可在戴夫商店购买永久强化">🪙 <span id="hud-coin-value">0</span></div>
+              <button id="speed-btn" class="wood-btn small" title="切换游戏速度 (1x/2x/3x，快捷键 Q)">1x</button>
+              <button id="dps-btn" class="wood-btn small" title="开关实时秒伤 DPS 仪表盘与伤害跳字">📊</button>
+              <button id="auto-sun-btn" class="wood-btn small" title="自动收集阳光与金币 (快捷键 A)">🧲关</button>
+              <button id="recipe-ingame-btn" class="wood-btn small hidden" title="查看融合/杂交配方表">📜</button>
+              <button id="almanac-ingame-btn" class="wood-btn small" title="打开图鉴">📖</button>
+              <button id="mute-btn" class="wood-btn small" title="开关声音">🔊</button>
+              <button id="pause-btn" class="wood-btn small" title="暂停菜单 (ESC)">⏸</button>
+            </div>
+          </div>
+
+          <!-- 实时 DPS 秒伤单行紧凑药丸条 -->
+          <div id="dps-panel" class="hidden">
+            <span>⚡<strong id="dps-now">0</strong>/s</span>
+            <span class="dps-sep">|</span>
+            <span>🔥峰<strong id="dps-peak">0</strong></span>
+            <span class="dps-sep">|</span>
+            <span>💥总<strong id="dps-total">0</strong></span>
+          </div>
+
+          <!-- 🧪 自由沙盒实验场可折叠控制台（胡桃木黄铜风，完美融入 PvZ 画风） -->
+          <div id="sandbox-dock" class="hidden">
+            <div class="sandbox-dock-head">
+              <span>🧪 沙盒实验台</span>
+              <button id="sandbox-toggle-btn" class="wood-btn tiny">收起</button>
+            </div>
+            <div id="sandbox-dock-body">
+              <div class="sandbox-toggles">
+                <button id="sb-inf-sun" class="sb-chip active">☀️无限阳光</button>
+                <button id="sb-no-cd" class="sb-chip active">⚡零冷却</button>
+                <button id="sb-graft" class="sb-chip">🌿4层嫁接</button>
+                <button id="sb-fusion" class="sb-chip active">🔮实时融合</button>
+                <button id="sb-freeze-z" class="sb-chip">⏸冻结布阵</button>
+                <button id="sb-fill-pf" class="sb-chip">🔋满能量豆</button>
+              </div>
+              <div class="sandbox-actions">
+                <button id="sb-swap-deck" class="gold-btn tiny nowrap" title="不清空草坪随时热切换152株植物卡组">🃏换卡</button>
+                <button id="sb-spawn-boss" class="gold-btn tiny nowrap" title="召唤38000血究极冰火机甲僵王">🔥冰火王</button>
+                <button id="sb-spawn-void" class="gold-btn tiny nowrap" title="召唤68000血深渊虚空泰坦僵王">🌌虚空王</button>
+                <button id="sb-save-bp" class="wood-btn tiny nowrap" title="将当前草坪全阵容+卡组保存到本地">💾存阵</button>
+                <button id="sb-load-bp" class="wood-btn tiny nowrap" title="一键恢复上次保存的沙盒神仙阵型">📂读阵</button>
+                <button id="sb-reset-dps" class="wood-btn tiny nowrap" title="归零DPS伤害统计">🔄归零</button>
+                <button id="sb-clear-z" class="wood-btn tiny nowrap">🧹清怪</button>
+                <button id="sb-clear-p" class="wood-btn tiny nowrap">🌱清场</button>
+              </div>
+              <div class="sandbox-mult-bar">
+                <span>倍率</span>
+                <button class="sb-mult active" data-mult="1">×1</button>
+                <button class="sb-mult" data-mult="5">×5</button>
+                <button class="sb-mult" data-mult="10">×10</button>
+              </div>
+              <div class="sandbox-row-bar" id="sandbox-row-bar">
+                <span>路线</span>
+                <button class="sb-row active" data-row="-1">随机</button>
+                <button class="sb-row" data-row="0">1</button>
+                <button class="sb-row" data-row="1">2</button>
+                <button class="sb-row" data-row="2">3</button>
+                <button class="sb-row" data-row="3">4</button>
+                <button class="sb-row" data-row="4">5</button>
+                <button class="sb-row hidden" data-row="5" id="sb-row-6">6</button>
+              </div>
+              <div id="sandbox-zombie-grid"></div>
+            </div>
+          </div>
+
+          <!-- 左下角快捷战术提示条 -->
+          <div id="battle-tip-pill" class="hidden"></div>
+
+          <!-- 右下角关卡进度条 + 提前召唤下一波按钮 -->
+          <div id="level-progress-wrap">
+            <div class="progress-top-row">
+              <button id="call-wave-btn" class="gold-btn tiny hidden" title="提前召唤下一波僵尸并获得 +25 阳光奖励">⏩ 提前召怪 (+25☀️)</button>
+              <div id="level-title-badge">1-1 · 阳光前院</div>
+            </div>
+            <div id="progress-bar-frame">
+              <div id="progress-fill"></div>
+              <div id="progress-flags"></div>
+              <div id="progress-zombie-head">🧟</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 战斗中央演出横幅 -->
+        <div id="center-banner" class="hidden"></div>
+
+        <!-- 右上角成就奖杯解锁 Toast -->
+        <div id="achievement-toast" class="hidden"></div>
+
+        <!-- 疯狂戴夫开场吐槽气泡 -->
+        <div id="dave-bubble" class="hidden" title="点击关闭">
+          <div class="dave-avatar">🥘</div>
+          <div class="dave-speech">
+            <div class="dave-name">疯狂戴夫 Crazy Dave</div>
+            <div id="dave-bubble-text">歪比巴卜！</div>
+          </div>
+        </div>
+
+        <!-- 选卡界面（左侧紧凑 640px，完美露出右侧马路尸潮预览） -->
+        <div id="seed-chooser-overlay" class="hidden">
+          <div id="chooser-header">
+            <div id="chooser-bank-preview">
+              <div class="chooser-bank-label">已选植物卡组 (<span id="selected-count">0</span>/<span id="max-slots">8</span>)</div>
+              <div id="chosen-slots"></div>
+            </div>
+            <div id="chooser-actions">
+              <button id="auto-pick-btn" class="wood-btn nowrap">推荐配卡</button>
+              <button id="clear-pick-btn" class="wood-btn nowrap">清空</button>
+              <button id="start-battle-btn" class="gold-btn nowrap" disabled>开始战斗！</button>
+            </div>
+          </div>
+          <div id="chooser-panel">
+            <div class="chooser-panel-title">
+              <span class="chooser-title-main" id="chooser-title-main">🌻 152 株植物库</span>
+              <span id="level-intel-text" class="intel-badge"></span>
+            </div>
+            <div class="chooser-toolbar">
+              <div class="chooser-filter-tabs" id="chooser-filter-tabs">
+                <button class="cf-tab active" data-cfilter="all" id="cf-tab-all">全部 (152)</button>
+                <button class="cf-tab" data-cfilter="classic">🌻 经典 (40)</button>
+                <button class="cf-tab" data-cfilter="hybrid">🧬 杂交/PvZ2</button>
+                <button class="cf-tab" data-cfilter="ultimate">👑 究极创世</button>
+                <button class="cf-tab" data-cfilter="defense">🛡️ 护甲/经济</button>
+              </div>
+              <input id="plant-search-input" type="text" placeholder="🔍 搜植物名/技能 (如: 冰、龙、光棱)" autocomplete="off">
+            </div>
+            <div class="chooser-preset-bar" id="chooser-preset-bar"></div>
+            <div id="plant-warehouse"></div>
+            <div id="chooser-footer">
+              <div id="plant-hover-info">悬停或点击植物卡片查看详情、升级条件与能量豆终极技</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 主标题界面 -->
+        <div id="title-screen">
+          <div class="title-layout">
+            <div class="title-hero">
+              <div class="title-badge">GARDEN REMASTERED · 终极重制版</div>
+              <h1 class="game-logo">
+                <span class="logo-green">植物</span><span class="logo-vs">大战</span><span class="logo-purple">僵尸</span>
+              </h1>
+              <p id="title-subtitle" class="title-subtitle">31 种植物含 5 张紫卡进阶 · 12 种特性僵尸 · 3 大主题场景 · 戴夫商店与传送带玩法</p>
+              <div class="title-stats-bar">
+                <span>🏆 冒险通关: <strong id="stat-adventure">0 / 10</strong></span>
+                <span>🔥 无尽纪录: <strong id="stat-endless">0 旗</strong></span>
+                <span>🌿 植物库: <strong id="stat-plants">31 / 31</strong></span>
+                <span>🪙 戴夫金币: <strong id="stat-coins">0</strong></span>
+              </div>
+            </div>
+
+            <div class="tombstone-menu">
+              <div class="tombstone-arch">
+                <button id="btn-adventure" class="grave-btn primary">
+                  <span class="grave-icon">🌻</span>
+                  <span class="grave-text">
+                    <strong>冒险模式</strong>
+                    <small>17 关史诗战役（含屋顶僵王 & 浓雾泳池）</small>
+                  </span>
+                </button>
+                <button id="btn-bmod" class="grave-btn bmod-hero">
+                  <span class="grave-icon">🧬</span>
+                  <span class="grave-text">
+                    <strong>B站神改版 & Boss连战塔</strong>
+                    <small>杂交 · 融合 · 嫁接 · 盲盒 · 沙盒 · 3连Boss塔</small>
+                  </span>
+                </button>
+                <div class="grave-row grave-row-3">
+                  <button id="btn-endless" class="grave-mini-btn endless-mini">🔥 无尽生存</button>
+                  <button id="btn-conveyor" class="grave-mini-btn conveyor-mini">⚙️ 传送带</button>
+                  <button id="btn-bowling" class="grave-mini-btn bowling-mini">🎳 保龄球</button>
+                </div>
+                <div class="grave-row grave-row-3">
+                  <button id="btn-vasebreaker" class="grave-mini-btn vase-mini">🏺 砸罐子</button>
+                  <button id="btn-izombie" class="grave-mini-btn izombie-mini">🧠 我是僵尸</button>
+                  <button id="btn-whack" class="grave-mini-btn whack-mini">🔨 锤僵尸</button>
+                </div>
+                <div class="grave-row grave-row-3">
+                  <button id="btn-zen" class="grave-mini-btn zen-mini">🪴 禅境花园</button>
+                  <button id="btn-achievements" class="grave-mini-btn ach-mini">🏆 成就馆</button>
+                  <button id="btn-shop" class="grave-mini-btn gold-mini">🛒 戴夫商店</button>
+                </div>
+                <div class="grave-row grave-row-3">
+                  <button id="btn-almanac" class="grave-mini-btn">📖 郊游图鉴</button>
+                  <button id="btn-unlock-all" class="grave-mini-btn">🔓 全解锁: 开</button>
+                  <button id="btn-audio-title" class="grave-mini-btn">🔊 音效: 开</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 冒险选关弹窗 -->
+        <div id="level-select-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide">
+            <div class="modal-header">
+              <h2>🗺️ 冒险模式 · 关卡选择</h2>
+              <button class="close-modal-btn" data-close="level-select-modal">✕</button>
+            </div>
+            <div class="world-tabs">
+              <button class="world-tab active" data-world="all">全部关卡 (17)</button>
+              <button class="world-tab" data-world="day">☀️ 白天前院 (1-4)</button>
+              <button class="world-tab" data-world="night">🌙 月夜草坪 (5-7)</button>
+              <button class="world-tab" data-world="pool">🌊 后院泳池 (8-10)</button>
+              <button class="world-tab" data-world="roof">🏠 阳光屋顶 (11-14)</button>
+              <button class="world-tab" data-world="fog">🌫️ 浓雾泳池 (15-17)</button>
+            </div>
+            <div id="level-grid"></div>
+          </div>
+        </div>
+
+        <!-- 无尽模式配置弹窗 -->
+        <div id="endless-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide">
+            <div class="modal-header">
+              <h2>🔥 无尽生存模式</h2>
+              <button class="close-modal-btn" data-close="endless-modal">✕</button>
+            </div>
+            <p class="modal-desc">选择作战场地，每坚持完 2 面旗帜将获得阳光与金币补给，挑战极限波次！</p>
+            <div class="scene-picker">
+              <div class="scene-card selected" data-scene="day">
+                <div class="scene-thumb day">☀️</div>
+                <h3>阳光前院</h3>
+                <p>5 路经典草坪 · 均衡推进 · 冰车出没</p>
+              </div>
+              <div class="scene-card" data-scene="night">
+                <div class="scene-thumb night">🌙</div>
+                <h3>月夜草坪</h3>
+                <p>5 路夜间草坪 · 蘑菇觉醒 · 墓碑伏兵</p>
+              </div>
+              <div class="scene-card" data-scene="pool">
+                <div class="scene-thumb pool">🌊</div>
+                <h3>后院泳池</h3>
+                <p>6 路水陆战场 · 睡莲布阵 · 最高策略深度</p>
+              </div>
+              <div class="scene-card" data-scene="roof">
+                <div class="scene-thumb roof">🏠</div>
+                <h3>阳光屋顶</h3>
+                <p>5 路斜坡瓦顶 · 花盆投手 · 蹦极投篮来袭</p>
+              </div>
+              <div class="scene-card" data-scene="fog">
+                <div class="scene-thumb fog">🌫️</div>
+                <h3>浓雾泳池</h3>
+                <p>6 路迷雾夜池 · 路灯破雾 · 气球矿工突袭</p>
+              </div>
+            </div>
+            <div class="modal-footer-center">
+              <button id="start-endless-btn" class="gold-btn large">进入选卡准备</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 禅境花园温室弹窗 -->
+        <div id="zen-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide zen-modal">
+            <div class="modal-header">
+              <h2>🪴 禅境花园 · 阳光温室</h2>
+              <div class="zen-header-stats">
+                <span class="shop-coin-badge">🪴 盆栽：<strong id="zen-cap-count">3 / 12</strong></span>
+                <span class="shop-coin-badge">🪙 金币：<strong id="zen-coins">0</strong></span>
+              </div>
+              <button class="close-modal-btn" data-close="zen-modal">✕</button>
+            </div>
+            <div class="zen-toolbar">
+              <div class="zen-tools-left">
+                <button class="zen-tool-btn active" data-tool="water">💧 浇水 (免费)</button>
+                <button class="zen-tool-btn" data-tool="fertilizer">🧪 花肥 (<span id="zen-fert-count">5</span>)</button>
+                <button class="zen-tool-btn" data-tool="music">🎵 留声机</button>
+                <button class="zen-tool-btn sell-tool" data-tool="sell">🏷️ 出售盆栽</button>
+              </div>
+              <div class="zen-tools-right">
+                <button id="zen-buy-seed-btn" class="wood-btn small">🌱 神秘幼苗 120🪙</button>
+                <button id="zen-buy-fert-btn" class="wood-btn small">🧪 买3花肥 100🪙</button>
+                <button id="zen-harvest-btn" class="gold-btn tiny">💰 一键收金币</button>
+              </div>
+            </div>
+            <canvas id="zen-canvas" width="820" height="390"></canvas>
+            <div class="zen-footer-tip">💡 提示：按盆栽气泡浇水/施肥让植物成长至 ⭐ 满级绽放，放音乐进入金光快乐态持续爆金币与钻石！</div>
+          </div>
+        </div>
+
+        <!-- 成就奖杯馆弹窗 -->
+        <div id="achievements-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide ach-modal">
+            <div class="modal-header">
+              <h2>🏆 花园荣誉殿堂 · 成就奖杯馆</h2>
+              <div class="shop-coin-badge" id="ach-progress-badge">🏆 已解锁 0 / 16</div>
+              <button class="close-modal-btn" data-close="achievements-modal">✕</button>
+            </div>
+            <div id="achievements-grid"></div>
+          </div>
+        </div>
+
+        <!-- 疯狂戴夫的后备箱商店 -->
+        <div id="shop-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide shop-modal">
+            <div class="modal-header">
+              <h2>🛒 疯狂戴夫的后备箱商店</h2>
+              <div class="shop-coin-badge">🪙 拥有金币：<strong id="shop-coins">0</strong></div>
+              <button class="close-modal-btn" data-close="shop-modal">✕</button>
+            </div>
+            <div class="dave-banner">
+              <div class="dave-avatar">🤠</div>
+              <div class="dave-quote">
+                <strong>疯狂戴夫：</strong>“歪比巴卜！欢迎光临我的神奇后备箱！打僵尸爆出的银币、金币和钻石都能在这里换成超强永久增益！”
+              </div>
+            </div>
+            <div id="shop-grid"></div>
+          </div>
+        </div>
+
+        <!-- B站神改版大厅弹窗（杂交 / 融合 / 嫁接 / 盲盒 / 沙盒 / Boss连战塔） -->
+        <div id="bmod-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide bmod-modal-box">
+            <div class="modal-header">
+              <h2>🧬 B站神改版大厅 · 杂交 / 融合 / Boss连战塔 / 沙盒</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button id="bmod-open-recipes-btn" class="gold-btn tiny">📜 查看 112 组融合配方</button>
+                <button class="close-modal-btn" data-close="bmod-modal">✕</button>
+              </div>
+            </div>
+            <div class="world-tabs" id="bmod-tabs">
+              <button class="bmod-tab active" data-btab="hybrid">🧬 杂交版 (10关)</button>
+              <button class="bmod-tab" data-btab="fusion">⚡ 融合版 (8关)</button>
+              <button class="bmod-tab" data-btab="bossrush">🔥 Boss连战塔</button>
+              <button class="bmod-tab" data-btab="graft">🌿 嫁接版</button>
+              <button class="bmod-tab" data-btab="mystery">🎁 盲盒版</button>
+              <button class="bmod-tab" data-btab="sandbox">🧪 沙盒实验场</button>
+            </div>
+            <div id="bmod-content"></div>
+          </div>
+        </div>
+
+        <!-- 实时融合配方图鉴弹窗 -->
+        <div id="recipe-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal wide">
+            <div class="modal-header">
+              <h2>📜 112 组实时融合 / 杂交配方大全（A + B 双向均可融合！）</h2>
+              <button class="close-modal-btn" data-close="recipe-modal">✕</button>
+            </div>
+            <div class="modal-search-bar">
+              <div class="recipe-filter-tabs">
+                <button class="rf-tab active" data-rfilter="all">全部配方</button>
+                <button class="rf-tab" data-rfilter="tier2">⚡ 二阶融合</button>
+                <button class="rf-tab" data-rfilter="tier3">🌟 三阶究极</button>
+                <button class="rf-tab hidden" data-rfilter="deck" id="rf-tab-deck">🎯 当前卡组可合</button>
+              </div>
+              <input id="recipe-search-input" type="text" placeholder="🔍 搜素材或产物名 (如: 龙、菜问、泰坦)..." autocomplete="off">
+            </div>
+            <div id="recipe-grid"></div>
+          </div>
+        </div>
+
+        <!-- 郊游图鉴弹窗 -->
+        <div id="almanac-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal almanac-book">
+            <div class="modal-header">
+              <h2>📖 郊游图鉴 · 152 株植物与 38 种僵尸百科</h2>
+              <button class="close-modal-btn" data-close="almanac-modal">✕</button>
+            </div>
+            <div class="almanac-tabs-row">
+              <div class="almanac-tabs">
+                <button id="almanac-tab-plants" class="almanac-tab active" data-tab="plants">🌻 植物图鉴 (152)</button>
+                <button id="almanac-tab-zombies" class="almanac-tab" data-tab="zombies">🧟 僵尸图鉴 (38)</button>
+              </div>
+              <input id="almanac-search-input" type="text" placeholder="🔍 搜植物或僵尸名称/特性..." autocomplete="off">
+            </div>
+            <div class="almanac-body">
+              <div id="almanac-grid"></div>
+              <div id="almanac-detail">
+                <div class="almanac-preview-box">
+                  <canvas id="almanac-canvas" width="240" height="145"></canvas>
+                  <div id="almanac-demo-bar" class="hidden">
+                    <button class="demo-btn active" data-demo="walk">🚶 行走</button>
+                    <button class="demo-btn" data-demo="eat">🦷 啃咬</button>
+                    <button class="demo-btn" data-demo="damaged">💥 破甲</button>
+                    <button class="demo-btn" data-demo="dying">💀 倒地</button>
+                  </div>
+                </div>
+                <h3 id="almanac-name">向日葵</h3>
+                <div id="almanac-tags" class="almanac-tags"></div>
+                <div id="almanac-stats" class="almanac-stats"></div>
+                <p id="almanac-desc" class="almanac-desc"></p>
+                <p id="almanac-flavor" class="almanac-flavor"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 暂停菜单 -->
+        <div id="pause-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal compact">
+            <div class="modal-header">
+              <h2>⏸️ 游戏已暂停</h2>
+            </div>
+            <div class="pause-actions">
+              <button id="resume-btn" class="gold-btn">继续游戏</button>
+              <button id="restart-level-btn" class="wood-btn">重新开始本局</button>
+              <button id="back-to-menu-btn" class="wood-btn">返回主界面</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 胜利 / 失败结算弹窗 -->
+        <div id="result-modal" class="modal-backdrop hidden">
+          <div class="parchment-modal compact result-card">
+            <div id="result-emblem">🏆</div>
+            <h2 id="result-title">花园守卫成功！</h2>
+            <p id="result-subtitle"></p>
+            <div id="result-unlock-box" class="hidden"></div>
+            <div id="result-stats" class="result-stats"></div>
+            <div class="pause-actions">
+              <button id="result-primary-btn" class="gold-btn">下一关</button>
+              <button id="result-shop-btn" class="wood-btn">🛒 去戴夫商店强化</button>
+              <button id="result-retry-btn" class="wood-btn">再战一局</button>
+              <button id="result-menu-btn" class="wood-btn">返回主界面</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 经典顺序脚本加载，兼顾 file:// 双击与本地 HTTP 服务 -->
+  <script src="js/config.js?v=30"></script>
+  <script src="js/fusion.js?v=30"></script>
+  <script src="js/audio.js?v=30"></script>
+  <script src="js/particles.js?v=30"></script>
+  <script src="js/art_world.js?v=30"></script>
+  <script src="js/achievements.js?v=30"></script>
+  <script src="js/zombie_rig.js?v=30"></script>
+  <script src="js/renderer.js?v=30"></script>
+  <script src="js/entities.js?v=30"></script>
+  <script src="js/zen_garden.js?v=30"></script>
+  <script src="js/game.js?v=30"></script>
+  <script src="js/ui.js?v=30"></script>
+  <script src="js/main.js?v=30"></script>
+</body>
+</html>
