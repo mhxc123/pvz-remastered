@@ -486,7 +486,7 @@ window.PVZ = window.PVZ || {};
       variant: 'classic',
       name: '第 1 层 · 经典末日机甲僵王',
       bossTitle: '🤖 经典末日机甲僵王',
-      hp: 28000,
+      hp: 40000,
       summonPool: ['buckethead', 'football', 'catapult', 'peazombie', 'gatlingzombie', 'shield_mech', 'gargantuar'],
       rewardSun: 1200,
       rewardPF: 2

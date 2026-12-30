@@ -3965,7 +3965,10 @@ window.PVZ = window.PVZ || {};
         }
       } else {
         this.eating = false;
-        // 按兵种精细区分的真实 PvZ 步态物理：载具匀速滚进、奔跑者流畅冲刺、普通僵尸真实迈步顿挫、巨人沉重踏步！
+        // 严格复刻原版 PvZ1 _ground 轨道步态逻辑：
+        // 1) 普通僵尸左右双脚交替蹬地（每周期两次平滑推进，均值严格=1.0，不顿挫、不蹦跳）
+        // 2) 冰车原版特性：从右侧高速进场（~3.2s/格）随深入草坪逐步减速（~8s/格）
+        // 3) 巨人沉重踏步，奔跑兵种流畅高速冲刺
         const isVeh = !!this.def.isVehicle || this.type === 'zomboni' || this.type === 'catapult' || this.type === 'mower_zombie';
         const isAir = !!(this.hasBalloon || this.type === 'cattail_balloon');
         const isSprint = !isVeh && !isAir && (this.enraged || this.type === 'football' || this.type === 'mecha_football' || this.type === 'imp' || (this.type === 'polevaulter' && this.hasPole));
@@ -3973,29 +3976,33 @@ window.PVZ = window.PVZ || {};
         const strideRate = isVeh
           ? 2.0
           : isAir
-            ? 2.8
+            ? 2.6
             : this.isBoss
-              ? Math.max(1.85, Math.min(2.6, this.speed * 0.145))
+              ? Math.max(1.6, Math.min(2.3, this.speed * 0.14))
               : isSprint
-                ? Math.max(5.2, Math.min(8.2, this.speed * 0.165))
-                : Math.max(2.6, Math.min(4.8, this.speed * 0.21));
+                ? Math.max(4.8, Math.min(7.5, this.speed * 0.16))
+                : Math.max(2.2, Math.min(3.8, this.speed * 0.165));
         this.stridePhase += dt * slowFactor * strideRate;
 
         const stepWave = Math.sin(this.stridePhase);
         let stepMult = 1.0;
-        if (isVeh) {
+        if (this.type === 'zomboni') {
+          // 原版 PvZ1 冰车递减速度曲线（右端约 1.25x，推进至左侧逐步降至 0.55x）
+          const lawnFrac = Math.max(0, Math.min(1, (this.x - g.scene.gridLeft) / (g.scene.cols * g.scene.cellW)));
+          stepMult = 0.55 + 0.70 * lawnFrac;
+        } else if (isVeh) {
           stepMult = 1.0;
         } else if (isAir) {
-          stepMult = 0.95 + 0.10 * stepWave;
+          stepMult = 0.96 + 0.08 * stepWave;
         } else if (this.inWater) {
-          stepMult = 0.84 + 0.32 * (0.5 + 0.5 * stepWave);
+          stepMult = 0.88 + 0.24 * Math.pow(stepWave, 2);
         } else if (this.isBoss) {
-          stepMult = 0.62 + 0.76 * Math.pow(0.5 + 0.5 * stepWave, 1.75);
+          stepMult = 0.72 + 0.56 * Math.pow(stepWave, 2);
         } else if (isSprint) {
-          stepMult = 0.90 + 0.20 * Math.abs(stepWave);
+          stepMult = 0.92 + 0.16 * Math.pow(stepWave, 2);
         } else {
-          // 经典原版僵尸踉跄迈步：前脚踏稳略作重心转移，再自然前倾迈出下一步（均值严格约等于 1.0）
-          stepMult = 0.68 + 0.64 * Math.pow(0.5 + 0.5 * stepWave, 1.35);
+          // 原版 PvZ1 双步 _ground 轨道平滑推进（sin² 均值=0.5 -> 0.78+0.44*0.5=1.00，双脚交替稳步前行）
+          stepMult = 0.78 + 0.44 * Math.pow(stepWave, 2);
         }
 
         this.x -= this.speed * slowFactor * stepMult * dt;
@@ -4724,7 +4731,7 @@ window.PVZ = window.PVZ || {};
       this.isHybrid = this.variant === 'hybrid' || this.isVoid;
       this.bossTitle = opts.bossTitle || (this.isVoid ? '🌌 深渊虚空泰坦僵王' : this.isHybrid ? '🔥 究极冰火机甲僵王' : '🤖 僵王博士机甲');
       this.customPool = opts.summonPool || null;
-      this.maxHp = opts.maxHp || (this.isVoid ? 68000 : this.isHybrid ? 38000 : 4200);
+      this.maxHp = opts.maxHp || (this.isVoid ? 80000 : this.isHybrid ? 55000 : 40000);
       this.hp = this.maxHp;
       this.displayHp = this.maxHp; // 白色延迟掉血槽（Ghost HP）！
       this.x = 1145;

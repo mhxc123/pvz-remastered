@@ -1323,7 +1323,7 @@ window.PVZ = window.PVZ || {};
         Audio.startBGM('boss');
       }
       this.ui.showBattleHUD();
-      if (this.mode === 'conveyor' || this.mode === 'bowling' || this.mode === 'vasebreaker') {
+      if (this.useConveyor) {
         this.ui.renderConveyorBelt();
       } else {
         this.ui.renderSeedBank();
@@ -1978,7 +1978,7 @@ window.PVZ = window.PVZ || {};
 
       const isSandboxInfSun = this.mode === 'sandbox' && this.sandboxOpts.infSun;
       const isSandboxNoCd = this.mode === 'sandbox' && this.sandboxOpts.noCooldown;
-      if (this.mode !== 'conveyor' && this.mode !== 'vasebreaker') {
+      if (!this.useConveyor) {
         if ((!isSandboxInfSun && this.sun < def.cost) || (!isSandboxNoCd && (this.cooldowns[plantId] || 0) > 0)) {
           Audio.sfxError();
           return false;

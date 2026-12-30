@@ -684,7 +684,7 @@ window.PVZ = window.PVZ || {};
     const recoil = plant.recoil || 0;
 
     if (sprite && !(plant.type === 'potatomine' && !plant.armed) && !(plant.type === 'sunpotatomine' && !plant.armed)) {
-      const sz = (plant.type === 'tallnut' || plant.type === 'tallicefruit' || plant.type === 'obsidian_tallnut' || plant.type === 'ultimate_cherry_nut' || plant.type === 'dragon_fire_king' || plant.type === 'genesis_god_flower' ? 104 : plant.type === 'cobcannon' || plant.type === 'doomcannon' || plant.type === 'ultimate_winter_cob' || plant.type === 'solar_cannon' ? 106 : plant.type === 'flowerpot' || plant.type === 'sun_pot' ? 84 : 90) * depthScale * (plant.scale || 1);
+      const sz = (plant.type === 'tallnut' || plant.type === 'tallicefruit' || plant.type === 'obsidian_tallnut' || plant.type === 'ultimate_cherry_nut' || plant.type === 'dragon_fire_king' || plant.type === 'genesis_god_flower' ? 104 : plant.type === 'cobcannon' || plant.type === 'doomcannon' || plant.type === 'ultimate_winter_cob' || plant.type === 'solar_cannon' ? 106 : plant.type === 'flowerpot' || plant.type === 'sun_pot' ? 78 : 90) * depthScale * (plant.scale || 1);
       const swell = 1 + (plant.swell || 0) * 0.35;
       const isLob = !!(plant.def.isLobber || plant.type === 'kernelpult' || plant.type === 'cabbagepult');
       const isShooter = !!(plant.def.fireRate && !isLob);
@@ -728,7 +728,10 @@ window.PVZ = window.PVZ || {};
       const cactusStretch = (plant.type === 'cactus' && plant.cactusTall > 0) ? (1 + plant.cactusTall * 0.45) : 1;
       const sx = (1 / breathe) * atkSx * swell * sunPulse * (1 + chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * (1 / Math.sqrt(cactusStretch));
       const sy = breathe * atkSy * swell * sunPulse * (1 - chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * cactusStretch;
-      const potLift = (plant.game && plant.game.scene.isRoof && plant.type !== 'flowerpot') ? -18 : 0;
+      // 原版 PvZ1 花盆 POT_OFFSET 精准贴合：普通植物稳稳扎根在花盆泥土里（-9px），南瓜头包覆花盆（-3px），花盆自身不抬升！
+      const potLift = (plant.game && plant.game.scene.isRoof && !plant.def.isPot)
+        ? (plant.def.isArmor ? -3 * depthScale : -9 * depthScale)
+        : 0;
 
       ctx.save();
       // 以脚底为支点摇摆与弹跳
@@ -2727,35 +2730,35 @@ window.PVZ = window.PVZ || {};
           roofSlopeTilt = zCol < 4 ? -0.10 : (zCol === 4 ? 0 : 0.025);
         }
 
-        // 重心上下起伏与落地压缩弹性（迈步抬脚轻盈自然，落地微压缩更有重量感）
+        // 原版 PvZ1 落地步态：普通僵尸与巨人双脚始终贴地行走（绝不原地蹦跳！），仅高速冲刺兵种有极轻微腾空
         const strideLift = isAir
-          ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 5.0
+          ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 4.5
           : (isPreview || isFrozen || zombie.eating || zombie.vaulting)
             ? 0
-            : Math.max(0, stepSin) * (isSprint ? 4.8 : isGiant ? 2.6 : 3.2);
+            : isSprint ? Math.pow(Math.sin(ph), 2) * 2.2 : 0;
         const plantImpact = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
           ? 0
-          : Math.pow(Math.max(0, -stepSin), 2);
+          : Math.pow(Math.cos(ph), 2);
 
-        // 躯干前倾 + 迈步重心摆动 + 巨人挥锤砸地前倾 + 啃咬前扑
+        // 躯干前倾 + 迈步左右重心轻摇 + 巨人挥锤砸地前倾 + 啃咬前扑
         const smashSwing = (isGiant && zombie.eating && !isFrozen)
           ? Math.sin((zombie.smashCooldown || 0) * 3.8) * 0.24
           : 0;
         const baseLean = isAir
-          ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.045
+          ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.04
           : (isPreview || isFrozen)
-            ? Math.sin(time * 2.2 + (zombie.animOffset || 0)) * 0.022
+            ? Math.sin(time * 2.2 + (zombie.animOffset || 0)) * 0.018
             : zombie.eating
               ? (-0.045 - biteWave * 0.145 + smashSwing)
-              : ((isSprint ? -0.095 : isGiant ? -0.03 : -0.038) + stepCos * (isSprint ? 0.055 : isGiant ? 0.032 : 0.042));
+              : ((isSprint ? -0.095 : isGiant ? -0.025 : -0.03) + stepCos * (isSprint ? 0.042 : isGiant ? 0.024 : 0.032));
 
-        // 整体柔顺弹性缩放与微弱惯性切变（绝不撕裂贴图！）
-        const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.012;
-        const sx = (1 + biteWave * 0.06 + plantImpact * (isGiant ? 0.038 : 0.024)) * (1 - recoil * 0.05);
-        const sy = (1 - biteWave * 0.045 - plantImpact * (isGiant ? 0.034 : 0.022) + breathe);
+        // 整体贴地柔顺微呼吸与踏地微压（零撕裂、零蹦跳！）
+        const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.010;
+        const sx = (1 + biteWave * 0.06 + plantImpact * (isGiant ? 0.024 : 0.015)) * (1 - recoil * 0.05);
+        const sy = (1 - biteWave * 0.045 - plantImpact * (isGiant ? 0.022 : 0.014) + breathe);
         const bodySkew = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
           ? 0
-          : stepSin * (isSprint ? 0.042 : isGiant ? 0.02 : 0.028);
+          : stepSin * (isSprint ? 0.03 : isGiant ? 0.014 : 0.018);
 
         ctx.translate(-biteWave * 7.5 + recoil * 3.0, -strideLift);
         ctx.rotate(fallRot + vaultRot + roofSlopeTilt + baseLean + recoil * 0.10);
