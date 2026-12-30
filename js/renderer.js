@@ -757,9 +757,11 @@ window.PVZ = window.PVZ || {};
         atkSy *= (1 + uBounce * 0.34);
       }
       const chewSq = plant.chewing ? Math.sin(time * 10) * 0.075 : 0;
+      const squashWind = (plant.squashState === 'windup') ? 1 : 0;
+      const squashDir = squashWind ? (plant.squashTargetX >= plant.x ? 1 : -1) : 0;
       const cactusStretch = (plant.type === 'cactus' && plant.cactusTall > 0) ? (1 + plant.cactusTall * 0.45) : 1;
-      const sx = (1 / breathe) * atkSx * swell * sunPulse * (1 + chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * (1 / Math.sqrt(cactusStretch));
-      const sy = breathe * atkSy * swell * sunPulse * (1 - chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * cactusStretch;
+      const sx = (1 / breathe) * atkSx * swell * sunPulse * (1 + chewSq) * (1 + squashWind * 0.14) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * (1 / Math.sqrt(cactusStretch));
+      const sy = breathe * atkSy * swell * sunPulse * (1 - chewSq) * (1 - squashWind * 0.14) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * cactusStretch;
       // 像素级校准屋顶花盆泥土锚点：
       // 花盆本体底部微沉至 +41（笑脸占 +3..+38，褐色泥土占 -26..+3），盆内植物根部精准落于 y = -4（即 potLift = -38），完整露出花盆笑脸且绝不悬空！
       const potBaseShift = (plant.game && plant.game.scene.isRoof && plant.def.isPot) ? 7 * depthScale : 0;
@@ -770,7 +772,7 @@ window.PVZ = window.PVZ || {};
       ctx.save();
       // 以脚底为支点摇摆与弹跳
       ctx.translate(atkShiftX, 34 * depthScale + potBaseShift + atkShiftY + potLift);
-      ctx.rotate(swayRot + atkRot + (plant.chewing ? Math.sin(time * 10) * 0.065 : 0) + (plant.type === 'blover' ? Math.sin(plant.bloverSpin || 0) * 0.25 : 0));
+      ctx.rotate(swayRot + atkRot + squashDir * 0.18 + (plant.chewing ? Math.sin(time * 10) * 0.065 : 0) + (plant.type === 'blover' ? Math.sin(plant.bloverSpin || 0) * 0.25 : 0));
       ctx.scale(sx, sy);
 
       // 路灯花温暖驱雾金光光晕！
@@ -927,6 +929,26 @@ window.PVZ = window.PVZ || {};
         ctx.beginPath();
         ctx.ellipse(0, -sz * 0.45, sz * 0.38, sz * 0.44, 0, 0, Math.PI * 2);
         ctx.stroke();
+      }
+
+      // 原版 PvZ1 土豆雷就绪红色呼吸信号灯（附近有僵尸靠近时闪烁加速！）
+      if ((plant.type === 'potatomine' || plant.type === 'sunpotatomine' || plant.type === 'primal_potatomine' || plant.type === 'nuke_potatomine') && plant.armed) {
+        const nearZ = plant.game && plant.game.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.row === plant.row && Math.abs(z.x - plant.x) < 220);
+        const blinkFreq = nearZ ? 16 : 5.5;
+        const glowOn = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * blinkFreq + plant.animOffset));
+        const lampY = -sz * 0.86;
+        const lampColor = plant.type === 'sunpotatomine' ? 'rgba(255, 224, 102,' : 'rgba(255, 65, 54,';
+        const lg = ctx.createRadialGradient(0, lampY, 1, 0, lampY, 14 * glowOn);
+        lg.addColorStop(0, `${lampColor} ${glowOn.toFixed(2)})`);
+        lg.addColorStop(1, `${lampColor} 0)`);
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(0, lampY, 14 * glowOn, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = plant.type === 'sunpotatomine' ? '#fff3bf' : '#ff6b6b';
+        ctx.beginPath();
+        ctx.arc(0, lampY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // 梯子僵尸架在坚果/高坚果/南瓜头右侧的银色金属爬梯！

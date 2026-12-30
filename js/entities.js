@@ -270,11 +270,11 @@ window.PVZ = window.PVZ || {};
           const isIce = this.type === 'wintermelon';
           const list = targets.length > 0 ? targets : [{ x: 860, y: this.y, row: this.row }];
           list.forEach((z, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 90) / 1000, () => {
               if (g.state !== 'playing') return;
               g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, isIce ? 'wintermelon' : 'melon', 120, 50, isIce);
               window.PVZ.Audio.sfxMelonLob();
-            }, idx * 90);
+            }, this);
           });
           break;
         }
@@ -282,19 +282,19 @@ window.PVZ = window.PVZ || {};
           const targets = g.zombies.filter((z) => !z.dead && !z.charred).slice(0, 12);
           const list = targets.length > 0 ? targets : [{ x: 960, y: this.y, row: this.row }];
           list.forEach((z, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 70) / 1000, () => {
               if (g.state !== 'playing') return;
               g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, 'cabbage', 110, 0, false);
               window.PVZ.Audio.sfxMelonLob();
-            }, idx * 70);
+            }, this);
           });
           if (g.zomboss && !g.zomboss.dead) {
             for (let k = 0; k < 4; k++) {
-              setTimeout(() => {
+              g.scheduleGameTask((k * 90) / 1000, () => {
                 if (g.state !== 'playing') return;
                 g.spawnLobProjectile(this.x, this.y - 24, g.zomboss.x - 40, this.row, 'cabbage', 130, 0, false);
                 window.PVZ.Audio.sfxMelonLob();
-              }, k * 90);
+              }, this);
             }
           }
           break;
@@ -356,13 +356,13 @@ window.PVZ = window.PVZ || {};
         }
         case 'cattail': {
           for (let k = 0; k < 20; k++) {
-            setTimeout(() => {
+            g.scheduleGameTask((k * 55) / 1000, () => {
               if (g.state !== 'playing' || this.dead) return;
               g.spawnProjectile(this.x + 8, this.y - 24, this.row, 'homing_spine', 42, {
                 homing: true, antiAir: true, speed: 560, radius: 11, golden: true
               });
               window.PVZ.Audio.sfxShoot('pea');
-            }, k * 55);
+            }, this);
           }
           g.particles.spawnPopup(this.x, this.y - 44, '🐱 全屏黄金猫尾齐射!!', '#ff8787', 1.25);
           break;
@@ -401,9 +401,9 @@ window.PVZ = window.PVZ || {};
         case 'tesla_coil_pea': {
           const bolts = this.type === 'tesla_coil_pea' ? 14 : 8;
           for (let b = 0; b < bolts; b++) {
-            setTimeout(() => {
+            g.scheduleGameTask((b * 95) / 1000, () => {
               if (g.state === 'playing' && !this.dead) this.fireChainLightning(6, 55);
-            }, b * 95);
+            }, this);
           }
           break;
         }
@@ -432,12 +432,12 @@ window.PVZ = window.PVZ || {};
         case 'meteor_flower': {
           const ems = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized).slice(0, 10);
           const list = ems.length > 0 ? ems : [{ x: 860, row: this.row }];
-          list.forEach((z, idx) => setTimeout(() => {
+          list.forEach((z, idx) => g.scheduleGameTask((idx * 80) / 1000, () => {
             if (g.state !== 'playing') return;
             const kind = this.type === 'gold_melon' ? 'gold_melon' : 'molten_butter';
             g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, kind, 180, 80, false, false);
             window.PVZ.Audio.sfxMelonLob();
-          }, idx * 80));
+          }, this));
           break;
         }
         case 'diamond_sunflower': {
@@ -447,11 +447,11 @@ window.PVZ = window.PVZ || {};
         }
         case 'phoenix_cattail': {
           for (let k = 0; k < 24; k++) {
-            setTimeout(() => {
+            g.scheduleGameTask((k * 50) / 1000, () => {
               if (g.state === 'playing' && !this.dead) {
                 g.spawnProjectile(this.x + 8, this.y - 22, this.row, 'phoenix_feather', 65, { homing: true, antiAir: true, golden: true, speed: 580, radius: 11 });
               }
-            }, k * 50);
+            }, this);
           }
           break;
         }
@@ -470,9 +470,9 @@ window.PVZ = window.PVZ || {};
           this.cobReloadTimer = 0;
           const ems = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized);
           const picks = ems.length > 0 ? [ems[0], ems[Math.floor(ems.length / 2)]] : [{ x: 820, row: this.row }];
-          picks.forEach((t, i) => setTimeout(() => {
+          picks.forEach((t, i) => g.scheduleGameTask((i * 380) / 1000, () => {
             if (g.state === 'playing') g.launchCobMissile(this, t.x, t.row, false, false, true);
-          }, i * 380));
+          }, this));
           break;
         }
         case 'time_clock_nut': {
@@ -507,7 +507,7 @@ window.PVZ = window.PVZ || {};
           break;
         }
         case 'chaos_blindbox_plant': {
-          for (let k = 0; k < 4; k++) setTimeout(() => { if (g.state === 'playing' && !this.dead) this.triggerChaosGift(); }, k * 240);
+          for (let k = 0; k < 4; k++) g.scheduleGameTask((k * 240) / 1000, () => { if (g.state === 'playing' && !this.dead) this.triggerChaosGift(); }, this);
           break;
         }
         case 'genesis_god_flower': {
@@ -542,24 +542,24 @@ window.PVZ = window.PVZ || {};
         }
         case 'icecattail': {
           for (let k = 0; k < 24; k++) {
-            setTimeout(() => {
+            g.scheduleGameTask((k * 50) / 1000, () => {
               if (g.state !== 'playing' || this.dead) return;
               g.spawnProjectile(this.x + 8, this.y - 24, this.row, 'ice_homing', 44, {
                 homing: true, antiAir: true, chills: true, speed: 580, radius: 11, golden: true
               });
               window.PVZ.Audio.sfxShoot('ice');
-            }, k * 50);
+            }, this);
           }
           break;
         }
         case 'firekernel': {
           const enemies = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized).slice(0, 14);
           enemies.forEach((z, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 65) / 1000, () => {
               if (g.state !== 'playing' || z.dead) return;
               g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, 'molten_butter', 120, 60, false, true);
               window.PVZ.Audio.sfxMelonLob();
-            }, idx * 65);
+            }, this);
           });
           break;
         }
@@ -573,10 +573,10 @@ window.PVZ = window.PVZ || {};
           const enemies = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized);
           const targets = enemies.length > 0 ? [enemies[0], enemies[Math.floor(enemies.length / 2)]] : [{ x: 800, row: this.row }];
           targets.forEach((t, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 380) / 1000, () => {
               if (g.state !== 'playing') return;
               g.launchCobMissile(this, t.x, t.row, true);
-            }, idx * 380);
+            }, this);
           });
           break;
         }
@@ -633,9 +633,9 @@ window.PVZ = window.PVZ || {};
             }
           }
           const ems = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized).slice(0, 8);
-          ems.forEach((z, i) => setTimeout(() => {
+          ems.forEach((z, i) => g.scheduleGameTask((i * 80) / 1000, () => {
             if (g.state === 'playing') g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, 'wintermelon', 120, 50, true);
-          }, i * 80));
+          }, this));
           break;
         }
         case 'gold_magnet': {
@@ -692,20 +692,20 @@ window.PVZ = window.PVZ || {};
         }
         case 'taco_cattail': {
           for (let k = 0; k < 27; k++) {
-            setTimeout(() => {
+            g.scheduleGameTask((k * 45) / 1000, () => {
               if (g.state !== 'playing' || this.dead) return;
               const mode = k % 3;
               g.spawnProjectile(this.x + 8, this.y - 24, this.row, mode === 0 ? 'ice_homing' : 'homing_spine', 48, {
                 homing: true, antiAir: true, chills: mode === 0, butters: mode === 2, golden: mode === 1, speed: 590, radius: 11
               });
               window.PVZ.Audio.sfxShoot(mode === 0 ? 'ice' : 'pea');
-            }, k * 45);
+            }, this);
           }
           break;
         }
         case 'doom_squash': {
           const alive = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized).sort((a, b) => (b.hp + b.armorHp) - (a.hp + a.armorHp));
-          alive.slice(0, 2).forEach((z, idx) => setTimeout(() => {
+          alive.slice(0, 2).forEach((z, idx) => g.scheduleGameTask((idx * 360) / 1000, () => {
             if (g.state !== 'playing' || z.dead) return;
             window.PVZ.Audio.sfxDoomNuke();
             g.shake(0.45, 13);
@@ -715,7 +715,7 @@ window.PVZ = window.PVZ || {};
                 o.takeDamage(2800, { bypassShield: true, char: true });
               }
             }
-          }, idx * 360));
+          }, this));
           break;
         }
         case 'ice_spikeweed': {
@@ -749,9 +749,9 @@ window.PVZ = window.PVZ || {};
           this.cobReloadTimer = 0;
           const ems = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized);
           const targets = ems.length > 0 ? [ems[0], ems[Math.floor(ems.length / 2)]] : [{ x: 800, row: this.row }];
-          targets.forEach((t, i) => setTimeout(() => {
+          targets.forEach((t, i) => g.scheduleGameTask((i * 380) / 1000, () => {
             if (g.state === 'playing') g.launchCobMissile(this, t.x, t.row, false, true);
-          }, i * 380));
+          }, this));
           break;
         }
         case 'ultimate_cherry_nut': {
@@ -780,7 +780,7 @@ window.PVZ = window.PVZ || {};
           const alive = g.zombies.filter((z) => !z.dead && !z.charred).sort((a, b) => (b.hp + b.armorHp) - (a.hp + a.armorHp));
           const picks = alive.slice(0, 2);
           picks.forEach((z, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 320) / 1000, () => {
               if (g.state !== 'playing' || z.dead) return;
               g.shake(0.32, 10);
               window.PVZ.Audio.sfxSquash();
@@ -791,7 +791,7 @@ window.PVZ = window.PVZ || {};
                   other.takeDamage(1800, { bypassShield: true });
                 }
               }
-            }, idx * 320);
+            }, this);
           });
           break;
         }
@@ -891,11 +891,11 @@ window.PVZ = window.PVZ || {};
         case 'kernelpult': {
           const enemies = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized);
           enemies.forEach((z, idx) => {
-            setTimeout(() => {
+            g.scheduleGameTask((idx * 55) / 1000, () => {
               if (g.state !== 'playing' || z.dead) return;
               g.spawnLobProjectile(this.x, this.y - 24, z.x, z.row, 'butter', 65, 0, false, true);
               window.PVZ.Audio.sfxMelonLob();
-            }, idx * 55);
+            }, this);
           });
           g.particles.spawnPopup(this.x, this.y - 45, '全屏黄油风暴!', '#ffe066', 1.25);
           break;
@@ -2931,11 +2931,11 @@ window.PVZ = window.PVZ || {};
         if (hasBack) {
           g.spawnProjectile(this.x - 24, this.y - 14, this.row, 'pea', this.def.damage, { speed: -440, startCol: this.col });
           g.particles.spawnMuzzleFlash(this.x - 28, this.y - 14, '#d8ff85');
-          setTimeout(() => {
+          g.scheduleGameTask((145) / 1000, () => {
             if (g.state !== 'playing' || this.dead) return;
             g.spawnProjectile(this.x - 24, this.y - 14, this.row, 'pea', this.def.damage, { speed: -440, startCol: this.col });
             window.PVZ.Audio.sfxShoot('pea');
-          }, 145);
+          }, this);
         }
         window.PVZ.Audio.sfxShoot('pea');
         return;
