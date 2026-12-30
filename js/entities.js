@@ -1731,6 +1731,7 @@ window.PVZ = window.PVZ || {};
           this.dead = true;
           window.PVZ.Audio.sfxExplosion(true);
           g.shake(0.45, 13);
+          if (g.triggerScreenFlash) g.triggerScreenFlash('#ffae42', 0.34, 0.34);
           g.particles.spawnRing(this.x, this.y, 175, '#ff5722', 14);
           g.particles.spawnBurst(this.x, this.y, ['#ff4d2e', '#ff922b', '#ffd43b', '#343a40'], 48, {
             speedMin: 60, speedMax: 340, sizeMin: 6, sizeMax: 16, lifeMax: 0.9
@@ -1754,6 +1755,7 @@ window.PVZ = window.PVZ || {};
           this.dead = true;
           window.PVZ.Audio.sfxExplosion(true);
           g.shake(0.42, 11);
+          if (g.triggerScreenFlash) g.triggerScreenFlash('#ff5722', 0.30, 0.38);
           const xStart = g.scene.gridLeft;
           const xEnd = g.scene.gridLeft + g.scene.cols * g.scene.cellW + 80;
           g.particles.spawnFireLane(this.y, xStart, xEnd);
@@ -1813,6 +1815,10 @@ window.PVZ = window.PVZ || {};
           this.dead = true;
           window.PVZ.Audio.sfxFreeze();
           g.shake(0.28, 7);
+          if (g.triggerScreenFlash) g.triggerScreenFlash('#c5f1ff', 0.52, 0.56);
+          for (let sx = 220; sx < 1180; sx += 120) {
+            g.particles.spawnBurst(sx, 140 + Math.random() * 440, ['#ffffff', '#c5f1ff', '#74c0fc'], 3, { speedMax: 75, gravity: 45, lifeMax: 0.9 });
+          }
           g.particles.spawnRing(this.x, this.y, 680, '#74c0fc', 14);
           g.particles.spawnPopup(640, 290, '❄️ 全屏冰封!!', '#a5f3fc', 1.6);
           for (const z of g.zombies) {
@@ -3308,6 +3314,10 @@ window.PVZ = window.PVZ || {};
         this.eating = false;
         if (this.freezeTimer > 0) {
           this.game.particles.spawnBurst(this.x, this.y - 18, ['#e7f5ff', '#74c0fc', '#339af0'], 22, { speedMax: 210, shape: 'rect' });
+        }
+        if (this.inWater && !this.hasBalloon) {
+          this.game.particles.spawnRing(this.x, this.y + 18, 44, '#a5f3fc', 4);
+          this.game.particles.spawnBurst(this.x, this.y + 14, ['#e7f5ff', '#74c0fc', '#38bdf8'], 14, { speedMax: 150, lift: 90 });
         }
         this.game.particles.spawnDebris(this.x, this.y - 44, this.y + 30, 'head');
         this.game.particles.spawnBurst(this.x, this.y - 24, ['#8fa876', '#5e4c3e', '#b5cc9b'], 10, { shape: 'rect' });

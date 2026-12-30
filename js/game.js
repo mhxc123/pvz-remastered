@@ -22,6 +22,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
 
       // 游戏时间轴任务调度器 & 跨局定时器防护
       this.matchId = 0;
@@ -1173,6 +1174,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       this.cameraX = 0;
       this.targetCameraX = 0;
       const sunBonus = (this.save.upgrades.startSun || 0) * 50;
@@ -2219,6 +2221,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       Audio.sfxWin();
 
       let clearBonus = 180;
@@ -2274,6 +2277,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       Audio.sfxLose();
       this.ui.showBanner('僵尸吃掉了你的脑子！', 'red', 2400);
       this.scheduleUiTimer(1500, () => {
@@ -2429,6 +2433,9 @@ window.PVZ = window.PVZ || {};
       // 墓碑震动计时衰减
       for (const gr of this.graves) {
         if ((gr.shakeTimer || 0) > 0) gr.shakeTimer = Math.max(0, gr.shakeTimer - gdt);
+      }
+      if (this.screenFlash && this.screenFlash.timer > 0) {
+        this.screenFlash.timer = Math.max(0, this.screenFlash.timer - dt);
       }
 
       // 究极星辰圣树 & 月光花 & 万象创世光棱神：全图光环实时计算
@@ -2761,7 +2768,21 @@ window.PVZ = window.PVZ || {};
         }
       }
 
+      // 瞬爆/寒冰菇/毁灭菇全屏光效闪烁（原版 PvZ1 招牌视觉冲击）
+      if (this.screenFlash && this.screenFlash.timer > 0) {
+        const ratio = this.screenFlash.timer / Math.max(0.01, this.screenFlash.duration);
+        ctx.save();
+        ctx.globalAlpha = this.screenFlash.alpha * ratio * ratio;
+        ctx.fillStyle = this.screenFlash.color;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.restore();
+      }
+
       ctx.restore();
+    }
+
+    triggerScreenFlash(color = '#ffffff', alpha = 0.45, duration = 0.42) {
+      this.screenFlash = { color, alpha, timer: duration, duration };
     }
 
     tryCollectAt(worldX, worldY) {

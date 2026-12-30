@@ -4534,6 +4534,7 @@ window.PVZ = window.PVZ || {};
 
     ctx.font = '900 12.5px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3.2;
     ctx.strokeStyle = 'rgba(26, 12, 4, 0.92)';
@@ -4543,9 +4544,9 @@ window.PVZ = window.PVZ || {};
       : boss.isHybrid
         ? `${rushPrefix}${boss.bossTitle || '🔥❄️ 究极冰火机甲僵王'} [P${boss.phase}]  ${Math.ceil(boss.hp).toLocaleString()} / ${boss.maxHp.toLocaleString()}`
         : `🤖 僵王博士 · 僵尸机器人  ${Math.ceil(boss.hp)} / ${boss.maxHp}`;
-    ctx.strokeText(bossTitle, 640, by + 14.5);
+    ctx.strokeText(bossTitle, 640, by + 10.5);
     ctx.fillStyle = '#fffdf5';
-    ctx.fillText(bossTitle, 640, by + 14.5);
+    ctx.fillText(bossTitle, 640, by + 10.5);
     ctx.restore();
   };
 

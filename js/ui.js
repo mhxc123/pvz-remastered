@@ -1480,7 +1480,17 @@ window.PVZ = window.PVZ || {};
       const def = Config.PLANTS[pid];
       const sbInf = this.game.mode === 'sandbox' && this.game.sandboxOpts.infSun;
       const sbNoCd = this.game.mode === 'sandbox' && this.game.sandboxOpts.noCooldown;
-      if ((!sbInf && this.game.sun < def.cost) || (!sbNoCd && (this.game.cooldowns[pid] || 0) > 0)) {
+      if (!sbInf && this.game.sun < def.cost) {
+        Audio.sfxError();
+        const sc = document.getElementById('sun-counter');
+        if (sc) {
+          sc.classList.remove('sun-error');
+          void sc.offsetWidth;
+          sc.classList.add('sun-error');
+        }
+        return;
+      }
+      if (!sbNoCd && (this.game.cooldowns[pid] || 0) > 0) {
         Audio.sfxError();
         return;
       }

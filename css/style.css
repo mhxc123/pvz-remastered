@@ -2058,3 +2058,14 @@ html, body {
   45% { transform: scale(1.26); color: #d9480f; }
   100% { transform: scale(1); }
 }
+
+/* 原版 PvZ1 阳光不足点击卡片时的红闪抖动提示 */
+#sun-counter.sun-error {
+  animation: sunErrorShake 0.36s ease;
+}
+@keyframes sunErrorShake {
+  0%, 100% { transform: translateX(0); box-shadow: none; }
+  20% { transform: translateX(-4px); box-shadow: 0 0 14px rgba(255, 65, 54, 0.9); }
+  45% { transform: translateX(4px); box-shadow: 0 0 14px rgba(255, 65, 54, 0.9); }
+  70% { transform: translateX(-3px); }
+}
