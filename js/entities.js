@@ -3193,7 +3193,11 @@ window.PVZ = window.PVZ || {};
         this.chillTimer = 6.5;
       }
       if (opts.unfreeze) {
+        if (this.freezeTimer > 0) {
+          g.particles.spawnBurst(this.x, this.y - 12, ['#ffffff', '#e7f5ff', '#dee2e6'], 8, { speedMax: 95, lift: 70, gravity: -40 });
+        }
         this.chillTimer = 0;
+        this.freezeTimer = 0;
       }
 
       let remaining = amount;

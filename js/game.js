@@ -2017,6 +2017,18 @@ window.PVZ = window.PVZ || {};
       }
       if (!this.canPlantAt(plantId, row, col)) {
         Audio.sfxError();
+        const tileChk = this.getTile(row, col);
+        const posChk = this.cellCenter(row, col);
+        const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'ice_spikerock' || plantId === 'flame_spikerock';
+        if (this.hasGraveAt(row, col) && plantId !== 'gravebuster') {
+          this.particles.spawnPopup(posChk.x, posChk.y - 24, '🪦 请先用墓碑吞噬者清除墓碑！', '#ced4da', 0.95);
+        } else if (isGroundSpike && (this.scene.isRoof || this.scene.waterRows.includes(row))) {
+          this.particles.spawnPopup(posChk.x, posChk.y - 24, '🚫 地刺只能种在泥土草坪上！', '#ff8787', 0.95);
+        } else if (this.scene.isRoof && !def.isPot && !def.isFloating && !(tileChk && tileChk.carrier && tileChk.carrier.def.isPot)) {
+          this.particles.spawnPopup(posChk.x, posChk.y - 24, '🪴 屋顶请先种植花盆！', '#ffe066', 0.95);
+        } else if (this.scene.waterRows.includes(row) && !def.aquatic && !def.isFloating && !(tileChk && tileChk.carrier && !tileChk.carrier.dead)) {
+          this.particles.spawnPopup(posChk.x, posChk.y - 24, '🪷 水面请先种植睡莲！', '#a5f3fc', 0.95);
+        }
         return false;
       }
 

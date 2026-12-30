@@ -984,11 +984,64 @@ window.PVZ = window.PVZ || {};
       }
       ctx.restore();
 
-      // 大嘴花咀嚼倒计时圆环 / 磁力菇消化圆环 / 玉米加农炮装填进度环与就绪徽章
+      // 大嘴花咀嚼倒计时圆环 / 磁力菇浮空吸取金属 + 消化圆环 / 玉米加农炮装填进度环与就绪徽章
       if (plant.type === 'chomper' && plant.chewing) {
         drawRadialProgress(ctx, 22, -26, 12, 1 - plant.chewTimer / plant.def.chewTime, '#da77f2');
-      } else if (plant.type === 'magnetshroom' && plant.stolenItem) {
+      } else if ((plant.type === 'magnetshroom' || plant.type === 'gold_magnet') && plant.stolenItem) {
         drawRadialProgress(ctx, 22, -28, 12, 1 - plant.digestTimer / plant.def.digestTime, '#74c0fc');
+        // 原版 PvZ1 磁力菇浮空吸附金属物 + 电磁光环！
+        ctx.save();
+        const floatY = -56 * depthScale + Math.sin(time * 6.5 + plant.animOffset) * 4;
+        const mPulse = 0.55 + 0.45 * Math.sin(time * 10);
+        ctx.strokeStyle = `rgba(116, 192, 252, ${mPulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, floatY, 22, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.translate(0, floatY);
+        ctx.rotate(Math.sin(time * 3.5) * 0.16);
+        const item = plant.stolenItem;
+        const spBucket = window.PVZ.WorldArt.getSprite('rig_bucket');
+        const spDoor = window.PVZ.WorldArt.getSprite('rig_screendoor');
+        if (item === 'bucket' && spBucket) {
+          ctx.drawImage(spBucket, -16, -18, 32, 36);
+        } else if (item === 'door' && spDoor) {
+          ctx.drawImage(spDoor, -13, -22, 26, 44);
+        } else if (item === 'helmet') {
+          ctx.fillStyle = '#c92a2a';
+          ctx.strokeStyle = '#3b0808';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 2, 13, Math.PI * 0.9, Math.PI * 2.1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f8f9fa';
+          ctx.fillRect(-11, -2, 22, 3.5);
+        } else if (item === 'ladder') {
+          ctx.strokeStyle = '#adb5bd';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-7, -14); ctx.lineTo(-7, 14);
+          ctx.moveTo(7, -14); ctx.lineTo(7, 14);
+          for (let ry = -10; ry <= 10; ry += 6) {
+            ctx.moveTo(-7, ry); ctx.lineTo(7, ry);
+          }
+          ctx.stroke();
+        } else {
+          // 矿工十字镐或其他金属物件
+          ctx.strokeStyle = '#8d5524';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-10, 10); ctx.lineTo(8, -8);
+          ctx.stroke();
+          ctx.strokeStyle = '#ced4da';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(6, -6, 10, -Math.PI * 0.9, Math.PI * 0.1);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else if (plant.type === 'cobcannon') {
         if (!plant.cobReady) {
           drawRadialProgress(ctx, 0, -40, 15, 1 - plant.cobReloadTimer / plant.def.reloadTime, '#ffd43b');
@@ -1018,13 +1071,25 @@ window.PVZ = window.PVZ || {};
     }
 
     if (plant.asleep) {
-      const zOff = (time * 18) % 24;
-      ctx.fillStyle = '#e7f5ff';
-      ctx.strokeStyle = '#364fc7';
-      ctx.lineWidth = 3;
-      ctx.font = '900 15px sans-serif';
-      ctx.strokeText('Z', 16 + zOff * 0.32, -22 - zOff);
-      ctx.fillText('Z', 16 + zOff * 0.32, -22 - zOff);
+      // 原版 PvZ1 日间沉睡蘑菇三段错峰飘浮 z-Z-Z 气泡轨迹
+      ctx.save();
+      ctx.textAlign = 'center';
+      for (let zi = 0; zi < 3; zi++) {
+        const prog = ((time * 0.58 + zi * 0.33 + plant.animOffset * 0.1) % 1);
+        const alpha = prog < 0.2 ? (prog / 0.2) : (1 - (prog - 0.2) / 0.8);
+        const zx = 12 + prog * 18 + Math.sin(prog * 6 + zi) * 3.5;
+        const zy = -16 - prog * 36;
+        const fontSize = Math.round(10 + prog * 8);
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = `900 ${fontSize}px sans-serif`;
+        ctx.fillStyle = '#e7f5ff';
+        ctx.strokeStyle = '#364fc7';
+        ctx.lineWidth = 2.8;
+        const ch = prog < 0.35 ? 'z' : 'Z';
+        ctx.strokeText(ch, zx, zy);
+        ctx.fillText(ch, zx, zy);
+      }
+      ctx.restore();
     }
 
     if (plant.hp < plant.maxHp && !plant.def.instant && plant.type !== 'gravebuster') {
