@@ -1657,12 +1657,23 @@ window.PVZ = window.PVZ || {};
           }
         }
         if (this.graves.length > 0) {
+          let graveAmbushCount = 0;
           for (const gr of this.graves) {
             if (Math.random() < 0.65) {
+              graveAmbushCount++;
+              gr.shakeTimer = 1.25;
+              this.particles.spawnBurst(gr.x, gr.y + 18, ['#5c3c22', '#7a5230', '#868e96'], 16, { speedMax: 120, lift: 95 });
               const zt = Math.random() < 0.35 ? 'conehead' : 'basic';
-              this.zombies.push(new Zombie(zt, gr.row, gr.x, this));
-              this.particles.spawnBurst(gr.x, gr.y + 15, ['#5c3c22', '#868e96'], 14);
+              this.scheduleGameTask(0.45 + Math.random() * 0.25, () => {
+                if (!this.graves.includes(gr)) return;
+                this.zombies.push(new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true }));
+                this.particles.spawnBurst(gr.x, gr.y + 16, ['#5c3c22', '#7a5230', '#868e96'], 14, { speedMax: 110, lift: 85 });
+              });
             }
+          }
+          if (graveAmbushCount > 0) {
+            Audio.sfxDigTunnel();
+            this.particles.spawnPopup(760, 320, '🪦 墓碑震动！僵尸破土而出！', '#ced4da', 1.25);
           }
         }
         // 原版 PvZ1 泳池/浓雾一大波经典彩蛋：泳池中段喷涌水柱钻出 2~3 只鸭子救生圈僵尸！
@@ -2382,10 +2393,11 @@ window.PVZ = window.PVZ || {};
                   ? ['basic', 'conehead', 'buckethead', 'newspaper']
                   : ['conehead', 'buckethead', 'newspaper', 'jackbox'];
               const zt = pool[Math.floor(Math.random() * pool.length)];
-              const nz = new Zombie(zt, gr.row, gr.x, this);
+              const nz = new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true });
+              gr.shakeTimer = 0.75;
               this.zombies.push(nz);
               this.whackSpawned++;
-              this.particles.spawnBurst(gr.x, gr.y + 14, ['#5c3c22', '#868e96'], 12);
+              this.particles.spawnBurst(gr.x, gr.y + 14, ['#5c3c22', '#7a5230', '#868e96'], 12, { speedMax: 100, lift: 80 });
             }
             Audio.sfxZombieGroan();
             this.whackTimer = Math.max(1.05, 2.35 - (this.whackSpawned / this.whackTotal) * 1.15);
@@ -2412,6 +2424,11 @@ window.PVZ = window.PVZ || {};
           return;
         }
         this.ui.updateCallWaveButton(hasMoreWaves && aliveEnemies === 0 && this.waveTimer > 1.5);
+      }
+
+      // 墓碑震动计时衰减
+      for (const gr of this.graves) {
+        if ((gr.shakeTimer || 0) > 0) gr.shakeTimer = Math.max(0, gr.shakeTimer - gdt);
       }
 
       // 究极星辰圣树 & 月光花 & 万象创世光棱神：全图光环实时计算
@@ -2612,7 +2629,7 @@ window.PVZ = window.PVZ || {};
 
       const renderables = [];
       for (const gr of this.graves) {
-        renderables.push({ y: gr.y - 4, draw: () => Renderer.drawTombstone(ctx, gr) });
+        renderables.push({ y: gr.y - 4, draw: () => Renderer.drawTombstone(ctx, gr, this.time) });
       }
       for (const br of this.brains) {
         if (!br.eaten) renderables.push({ y: br.y, draw: () => Renderer.drawBrain(ctx, br, this.time) });

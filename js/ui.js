@@ -1720,12 +1720,24 @@ window.PVZ = window.PVZ || {};
       }
       this.el['progress-fill'].style.width = `${pct}%`;
       this.el['progress-zombie-head'].style.right = `${pct}%`;
+      // 原版 PvZ1 旗帜升起效果：进度条越过某面旗帜时红旗高高升起
+      const flagEls = this.el['progress-flags'] ? this.el['progress-flags'].children : null;
+      if (flagEls && flagEls.length > 0) {
+        const totalFlags = flagEls.length;
+        for (let i = 0; i < totalFlags; i++) {
+          const threshold = ((i + 1) / totalFlags) * 94 - 1;
+          flagEls[i].classList.toggle('raised', pct >= threshold);
+        }
+      }
     }
 
     showBanner(text, colorClass = 'red', durationMs = 1500) {
       const b = this.el['center-banner'];
       b.className = colorClass;
       b.textContent = text;
+      b.style.animation = 'none';
+      void b.offsetWidth;
+      b.style.animation = '';
       b.classList.remove('hidden');
       clearTimeout(this.bannerTimeout);
       this.bannerTimeout = setTimeout(() => b.classList.add('hidden'), durationMs);

@@ -527,12 +527,14 @@ window.PVZ = window.PVZ || {};
   };
 
   // ==================== 2. 墓碑与割草机 ====================
-  Renderer.drawTombstone = function (ctx, grave) {
+  Renderer.drawTombstone = function (ctx, grave, time = 0) {
     const { x, y, variant } = grave;
+    const shakeX = (grave.shakeTimer || 0) > 0 ? Math.sin(time * 58 + variant * 2.1) * 3.2 : 0;
+    const shakeY = (grave.shakeTimer || 0) > 0 ? Math.abs(Math.cos(time * 42 + variant)) * -1.6 : 0;
     const sp = window.PVZ.WorldArt.getSprite('prop_tombstone');
     if (sp) {
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(x + shakeX, y + shakeY);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.beginPath();
       ctx.ellipse(0, 30, 36, 11, 0, 0, Math.PI * 2);
@@ -542,7 +544,7 @@ window.PVZ = window.PVZ || {};
       return;
     }
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x + shakeX, y + shakeY);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     ctx.beginPath();
     ctx.ellipse(0, 30, 38, 12, 0, 0, Math.PI * 2);
@@ -584,10 +586,12 @@ window.PVZ = window.PVZ || {};
 
   Renderer.drawLawnmower = function (ctx, mower, time) {
     const { x, y, isWater, active, golden } = mower;
+    const tilt = mower.tilt || 0;
     const sp = window.PVZ.WorldArt.getSprite(isWater ? 'prop_poolcleaner' : 'prop_lawnmower');
     if (sp) {
       ctx.save();
       ctx.translate(x, y + (active ? Math.sin(time * 48) * 1.8 : 0));
+      if (tilt !== 0) ctx.rotate(tilt);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
       ctx.beginPath();
       ctx.ellipse(0, 22, 30, 9, 0, 0, Math.PI * 2);
@@ -600,6 +604,7 @@ window.PVZ = window.PVZ || {};
     }
     ctx.save();
     ctx.translate(x, y);
+    if (tilt !== 0) ctx.rotate(tilt);
     if (active) ctx.translate(0, Math.sin(time * 48) * 1.8);
     ctx.scale(1.12, 1.12);
 
@@ -2719,7 +2724,15 @@ window.PVZ = window.PVZ || {};
       }
 
       ctx.globalAlpha *= fallAlpha;
-      ctx.translate(0, 36 * depthScale + fallDropY);
+      // 墓碑破土爬出裁切：地面线以下裁切隐藏，僵尸垂直向上缓缓钻出泥土！
+      const isRising = (zombie.risingTimer || 0) > 0;
+      if (isRising) {
+        ctx.beginPath();
+        ctx.rect(-140, -280, 280, 280 + 38 * depthScale);
+        ctx.clip();
+      }
+      const riseOffsetY = isRising ? (zombie.risingTimer / (zombie.risingDuration || 1.15)) * 88 * depthScale : 0;
+      ctx.translate(0, 36 * depthScale + fallDropY + riseOffsetY);
       if (zombie.hypnotized || zombie.walkRight) ctx.scale(-1, 1);
 
       // 1) 冰车 / 投篮车 / 割草机载具：屋顶坡度贴合 + 轮子紧贴阴影 + 引擎微震与发射后坐力
@@ -2854,26 +2867,61 @@ window.PVZ = window.PVZ || {};
     }
     ctx.filter = 'none';
 
-    // 寒冰菇冰块彻底冰封效果
+    // 原版 PvZ1 寒冰菇脚底晶莹冰块封冻效果（多面切角冰晶 + 寒气反光，不遮挡僵尸表情！）
     if (zombie.freezeTimer > 0 && !zombie.charred) {
-      ctx.fillStyle = 'rgba(135, 224, 255, 0.46)';
+      ctx.save();
+      const iceY = 34 * depthScale;
+      const iceW = zombie.isBoss ? 44 : 28;
+      const iceH = zombie.isBoss ? 36 : 26;
+      const iceGrad = ctx.createLinearGradient(-iceW, iceY - iceH, iceW, iceY + 6);
+      iceGrad.addColorStop(0, 'rgba(218, 248, 255, 0.82)');
+      iceGrad.addColorStop(0.5, 'rgba(116, 192, 252, 0.64)');
+      iceGrad.addColorStop(1, 'rgba(51, 154, 240, 0.72)');
+      ctx.fillStyle = iceGrad;
       ctx.strokeStyle = '#e7f5ff';
-      ctx.lineWidth = 2.5;
-      roundedRect(ctx, -26, -54, 52, 92, 8);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-iceW, iceY + 4);
+      ctx.lineTo(-iceW + 4, iceY - iceH + 5);
+      ctx.lineTo(-iceW * 0.35, iceY - iceH - 3);
+      ctx.lineTo(iceW * 0.42, iceY - iceH);
+      ctx.lineTo(iceW, iceY - iceH + 7);
+      ctx.lineTo(iceW - 3, iceY + 4);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // 冰块棱面白色高光
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-iceW * 0.6, iceY - iceH + 7);
+      ctx.lineTo(-iceW * 0.1, iceY - iceH * 0.25);
+      ctx.moveTo(iceW * 0.15, iceY - iceH + 3);
+      ctx.lineTo(iceW * 0.48, iceY - iceH * 0.35);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // 玉米黄油糊头定身效果
+    // 原版 PvZ1 玉米黄油糊头定身效果（金黄融化黄油块扣在头顶 + 流淌滴珠！）
     if (zombie.butterTimer > 0 && !zombie.charred) {
-      ctx.fillStyle = '#ffe066';
-      ctx.strokeStyle = '#c27803';
+      ctx.save();
+      const headTopY = zombie.isBoss ? -112 * depthScale : -64 * depthScale;
+      ctx.fillStyle = '#ffd43b';
+      ctx.strokeStyle = '#b06500';
       ctx.lineWidth = 2.2;
-      roundedRect(ctx, -16, -62, 32, 20, 5);
+      roundedRect(ctx, -18, headTopY, 36, 20, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#fff3bf';
-      ctx.fillRect(-10, -58, 12, 5);
+      // 融化下垂黄油滴
+      ctx.beginPath();
+      ctx.arc(-8, headTopY + 20, 4.5, 0, Math.PI * 2);
+      ctx.arc(10, headTopY + 21, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      // 顶部奶黄高光
+      ctx.fillStyle = '#fff9db';
+      roundedRect(ctx, -12, headTopY + 3, 18, 5, 2.5);
+      ctx.fill();
+      ctx.restore();
     }
 
     if (zombie.chillTimer > 0 && !zombie.charred) {
@@ -3860,7 +3908,10 @@ window.PVZ = window.PVZ || {};
     const pulse = 1 + Math.sin(time * 5 + sun.phase) * 0.05;
     const sc = (sun.small ? 0.76 : 0.96) * pulse;
     ctx.scale(sc, sc);
-    ctx.globalAlpha = Math.min(1, sun.life / 1.4);
+    // 原版 PvZ1 阳光即将消失前闪烁提示
+    const fadeAlpha = Math.min(1, sun.life / 1.4);
+    const expireBlink = (!sun.collecting && sun.life < 2.8) ? (0.45 + 0.55 * Math.abs(Math.sin(time * 13))) : 1;
+    ctx.globalAlpha = fadeAlpha * expireBlink;
 
     // 柔和低过曝日光外晕（与 Boss 深红烈焰火球彻底拉开色相）
     const halo = ctx.createRadialGradient(0, 0, 8, 0, 0, 32);

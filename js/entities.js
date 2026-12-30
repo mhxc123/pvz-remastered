@@ -1468,8 +1468,10 @@ window.PVZ = window.PVZ || {};
       // 1. 墓碑吞噬者
       if (this.type === 'gravebuster') {
         this.graveTimer -= dt;
-        if (Math.random() < dt * 7) {
-          g.particles.spawnBurst(this.x, this.y + 8, ['#868e96', '#495057', '#3b3547'], 2, { speedMax: 75 });
+        const gr = g.graves.find((item) => item.row === this.row && item.col === this.col);
+        if (gr) gr.shakeTimer = 0.22;
+        if (Math.random() < dt * 8) {
+          g.particles.spawnBurst(this.x + (Math.random() - 0.5) * 18, this.y + 10, ['#868e96', '#495057', '#5c3c22'], 2, { speedMax: 85, lift: 55 });
         }
         if (this.graveTimer <= 0) {
           this.dead = true;
@@ -3075,6 +3077,9 @@ window.PVZ = window.PVZ || {};
       this.headless = false;
       this.charred = false;
       this.charTimer = 0;
+      // 原版 PvZ1 墓碑爬出动画：僵尸从泥土中缓缓升起，期间踢出泥块且不可移动
+      this.risingDuration = opts.risingFromGrave ? 1.15 : 0;
+      this.risingTimer = this.risingDuration;
 
       // 蹦极僵尸空降偷植物状态
       this.isBungee = !!def.isBungee;
@@ -3205,9 +3210,11 @@ window.PVZ = window.PVZ || {};
             g.particles.spawnPopup(this.x, this.y - 56, '🛡️ 能量盾击破!', '#74c0fc', 1.1);
           } else if (hitArmorType === 'door') {
             g.particles.spawnDebris(this.x - 16, this.y - 12, this.y + 32, 'door');
+            window.PVZ.Audio.sfxArmorBreak('door');
           } else {
             g.particles.spawnDebris(this.x - 18, this.y - 14, this.y + 32, 'paper');
             g.particles.spawnBurst(this.x - 16, this.y - 10, ['#f8f9fa', '#dee2e6'], 14, { shape: 'rect' });
+            window.PVZ.Audio.sfxArmorBreak('paper');
           }
           if (this.type === 'newspaper') {
             this.enraged = true;
@@ -3227,6 +3234,7 @@ window.PVZ = window.PVZ || {};
         remaining -= absorbed;
         if (this.armorHp <= 0) {
           g.particles.spawnDebris(this.x, this.y - 38, this.y + 32, this.def.armorType);
+          window.PVZ.Audio.sfxArmorBreak(this.def.armorType || 'cone');
         }
       }
 
@@ -3245,6 +3253,7 @@ window.PVZ = window.PVZ || {};
       if (!this.armLost && !this.def.isVehicle && !this.isBoss && this.hp > 0 && this.hp < this.maxHp * 0.5) {
         this.armLost = true;
         g.particles.spawnDebris(this.x - 14, this.y - 10, this.y + 32, 'arm');
+        g.particles.spawnBurst(this.x - 12, this.y - 8, ['#8fa876', '#5e4c3e', '#d8e2dc'], 6, { speedMax: 85, lift: 40 });
       }
 
       // 虚空行者僵尸：血量首次跌破 55% 瞬间向左侧虚空闪现 165px！
@@ -3302,6 +3311,7 @@ window.PVZ = window.PVZ || {};
         }
         this.game.particles.spawnDebris(this.x, this.y - 44, this.y + 30, 'head');
         this.game.particles.spawnBurst(this.x, this.y - 24, ['#8fa876', '#5e4c3e', '#b5cc9b'], 10, { shape: 'rect' });
+        window.PVZ.Audio.sfxArmorBreak('head');
       } else {
         this.dead = true;
         if (this.def.isVehicle) {
@@ -3408,6 +3418,13 @@ window.PVZ = window.PVZ || {};
       if (this.charred) {
         this.charTimer -= dt;
         if (this.charTimer <= 0) this.dead = true;
+        return;
+      }
+      if (this.risingTimer > 0) {
+        this.risingTimer = Math.max(0, this.risingTimer - dt);
+        if (Math.random() < dt * 16) {
+          g.particles.spawnBurst(this.x + (Math.random() - 0.5) * 26, this.y + 24, ['#5c3c22', '#7a5230', '#868e96'], 2, { speedMax: 75, lift: 70 });
+        }
         return;
       }
 
@@ -4189,12 +4206,16 @@ window.PVZ = window.PVZ || {};
         return;
       }
 
-      // 屋顶斜坡平射阻挡机制：在左斜坡 (col <= 3) 发射的平射子弹飞过屋脊 (col 4.5) 时撞到瓦片！
+      // 屋顶斜坡平射阻挡机制：在左斜坡 (col <= 3) 发射的平射子弹飞过屋脊 (col 4) 时撞到瓦片溅裂！
       if (g.scene.isRoof && !this.isLob && this.vx === null && this.speed > 0 && this.startCol <= 3) {
-        const ridgeX = g.cellCenter(this.row, 4).x + 18;
+        const ridgeX = g.cellCenter(this.row, 4).x + 12;
         if (this.x >= ridgeX) {
           this.dead = true;
-          g.particles.spawnBurst(this.x, this.y, ['#df7e4d', '#8ce959'], 4, { speedMax: 65 });
+          const splatColors = this.kind === 'ice' ? ['#df7e4d', '#74c0fc', '#e7f5ff']
+            : (this.kind === 'fire' || this.kind === 'bluefire') ? ['#df7e4d', '#ff922b', '#ffd43b']
+            : ['#df7e4d', '#8ce959', '#52b82a'];
+          g.particles.spawnBurst(this.x, this.y + 4, splatColors, 6, { speedMax: 80, lift: 40 });
+          window.PVZ.Audio.sfxHit('cone');
           if (!g._roofSlopeWarned) {
             g._roofSlopeWarned = true;
             g.particles.spawnPopup(ridgeX, this.y - 34, '⛰️ 斜坡挡住平射！用投手植物越坡！', '#ffe066', 1.05);
@@ -5266,34 +5287,53 @@ window.PVZ = window.PVZ || {};
       this.row = row;
       this.game = game;
       this.isWater = game.scene.waterRows.includes(row);
+      this.isRoof = !!game.scene.isRoof;
       this.golden = (game.save.upgrades.goldenMower || 0) > 0;
       const m = game.getRowMetrics(row);
       this.x = m.xLeft - 40;
       this.y = game.scene.isRoof ? game.getRoofY(row, this.x) + 6 : (m.yCenter + 6);
       this.active = false;
       this.used = false;
+      this.speed = 0;
+      this.tilt = this.isRoof ? -0.15 : 0;
       this.coinsDropped = 0;
     }
 
     activate() {
       if (this.active || this.used) return;
       this.active = true;
+      this.speed = 240;
       window.PVZ.Audio.sfxLawnmower();
       this.game.shake(0.25, 6);
+      this.game.particles.spawnBurst(this.x - 22, this.y + 8, this.isWater ? ['#e7f5ff', '#74c0fc'] : ['#dee2e6', '#adb5bd', '#ffe066'], 10, { speedMax: 110, lift: 55 });
     }
 
     update(dt) {
       if (!this.active || this.used) return;
-      this.x += 560 * dt;
-      if (this.game.scene.isRoof) {
+      // 原版 PvZ1 割草机引擎启动加速曲线（240 -> 640 px/s）
+      this.speed = Math.min(640, this.speed + 1450 * dt);
+      this.x += this.speed * dt;
+      if (this.isRoof) {
         this.y = this.game.getRoofY(this.row, this.x) + 6;
+        const mCol = this.game.xToCol(this.row, this.x);
+        const targetTilt = mCol < 4 ? -0.15 : (mCol === 4 ? -0.02 : 0.03);
+        this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 10);
+      }
+      // 尾气白烟 / 泳池水花 / 屋顶瓦尘
+      if (Math.random() < dt * 26) {
+        const colors = this.isWater ? ['#e7f5ff', '#74c0fc', '#a5f3fc']
+          : this.isRoof ? ['#e9ecef', '#df7e4d', '#ced4da']
+          : ['#f8f9fa', '#ced4da', '#8ce959'];
+        this.game.particles.spawnBurst(this.x - 28, this.y + 10, colors, 2, { speedMax: 75, lift: 45, sizeMin: 3, sizeMax: 7, lifeMax: 0.42 });
       }
       if (this.golden && this.coinsDropped < 3 && this.x > this.game.scene.gridLeft + (this.coinsDropped + 1) * 230) {
         this.coinsDropped++;
         this.game.spawnCoin(this.x, this.y - 12, 'gold');
       }
       for (const z of this.game.zombies) {
-        if (!z.dead && !z.charred && z.row === this.row && Math.abs(z.x - this.x) < 46) {
+        if (!z.dead && !z.charred && z.row === this.row && Math.abs(z.x - this.x) < 48) {
+          this.game.particles.spawnDebris(z.x, z.y - 38, z.y + 30, 'head');
+          this.game.particles.spawnBurst(z.x, z.y - 10, ['#b5cc9b', '#ff922b', '#e9ecef'], 10, { speedMax: 180, lift: 90 });
           z.instantKill('mower');
         }
       }

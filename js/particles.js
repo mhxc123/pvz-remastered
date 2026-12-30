@@ -220,6 +220,9 @@ window.PVZ = window.PVZ || {};
         if (d.y >= d.groundY) {
           d.y = d.groundY;
           if (d.bounces < 2) {
+            if (d.bounces === 0) {
+              this.spawnBurst(d.x, d.groundY + 2, ['#c9b99b', '#868e96'], 4, { speedMax: 55, lift: 25, sizeMin: 2, sizeMax: 4, lifeMax: 0.3 });
+            }
             d.vy = -Math.abs(d.vy) * 0.42;
             d.vx *= 0.65;
             d.vrot *= 0.55;

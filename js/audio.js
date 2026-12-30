@@ -319,6 +319,27 @@ window.PVZ = window.PVZ || {};
       }
     }
 
+    sfxArmorBreak(kind = 'cone') {
+      if (!this._canPlay('armor_' + kind, 70)) return;
+      if (kind === 'bucket' || kind === 'door' || kind === 'helmet') {
+        // 经典铁桶/铁门/头盔击落金属咣当声
+        this.playTone(840, 0.18, 'square', 0.15, 'sfx', 420);
+        this.playTone(1260, 0.14, 'triangle', 0.12, 'sfx', 760, 0.03);
+        this.playNoise(0.14, 0.16, 2200, 'bandpass', 0.02);
+      } else if (kind === 'paper') {
+        // 报纸撕裂声
+        this.playNoise(0.16, 0.24, 1800, 'highpass');
+      } else if (kind === 'head') {
+        // 经典僵尸掉头啵唧声
+        this.playTone(340, 0.09, 'sine', 0.18, 'sfx', 140);
+        this.playNoise(0.08, 0.14, 720, 'lowpass', 0.02);
+      } else {
+        // 塑料路障飞落声
+        this.playTone(460, 0.11, 'triangle', 0.18, 'sfx', 220);
+        this.playTone(310, 0.08, 'sine', 0.12, 'sfx', 170, 0.07);
+      }
+    }
+
     sfxChomp() {
       if (!this._canPlay('chomp', 90)) return;
       this.playNoise(0.08, 0.22, 650, 'lowpass');
