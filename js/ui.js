@@ -150,7 +150,7 @@ window.PVZ = window.PVZ || {};
         'speed-btn', 'dps-btn', 'dps-panel', 'dps-now', 'dps-peak', 'dps-total',
         'sandbox-dock', 'sandbox-toggle-btn', 'sb-inf-sun', 'sb-no-cd', 'sb-graft', 'sb-fusion',
         'sb-freeze-z', 'sb-fill-pf', 'sb-swap-deck', 'sb-reset-dps', 'sb-row-6',
-        'sb-spawn-boss', 'sb-spawn-void', 'sb-save-bp', 'sb-load-bp', 'sb-clear-z', 'sb-clear-p', 'sandbox-zombie-grid',
+        'sb-spawn-boss', 'sb-spawn-void', 'sb-save-bp', 'sb-load-bp', 'sb-export-bp', 'sb-import-bp', 'sb-clear-z', 'sb-clear-p', 'sandbox-zombie-grid',
         'auto-sun-btn', 'recipe-ingame-btn', 'almanac-ingame-btn', 'mute-btn', 'pause-btn',
         'level-title-badge', 'call-wave-btn', 'progress-fill', 'progress-flags', 'progress-zombie-head',
         'center-banner', 'dave-bubble', 'dave-bubble-text', 'seed-chooser-overlay', 'chosen-slots', 'selected-count',
@@ -516,6 +516,18 @@ window.PVZ = window.PVZ || {};
       }
       if (this.el['sb-load-bp']) {
         this.el['sb-load-bp'].addEventListener('click', () => this.game.sandboxLoadBlueprint());
+      }
+      if (this.el['sb-export-bp']) {
+        this.el['sb-export-bp'].addEventListener('click', () => {
+          const code = this.game.sandboxExportBlueprintCode();
+          if (code) window.prompt('📤 阵型分享码（已尝试自动复制，可 Ctrl+C 分享给好友）：', code);
+        });
+      }
+      if (this.el['sb-import-bp']) {
+        this.el['sb-import-bp'].addEventListener('click', () => {
+          const code = window.prompt('📥 请粘贴 PVZ32 阵型分享码：', '');
+          if (code) this.game.sandboxImportBlueprintCode(code);
+        });
       }
       if (this.el['sb-clear-z']) {
         this.el['sb-clear-z'].addEventListener('click', () => {

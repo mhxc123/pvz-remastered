@@ -555,6 +555,32 @@ window.PVZ = window.PVZ || {};
       this.playTone(130, 0.72, 'sawtooth', 0.42, 'sfx', 32);
       this.playTone(260, 0.55, 'triangle', 0.26, 'sfx', 55, 0.08);
     }
+
+    sfxVoidRift() {
+      if (!this._canPlay('void_rift', 120)) return;
+      this.playTone(145, 0.36, 'sawtooth', 0.24, 'sfx', 48);
+      this.playTone(580, 0.28, 'sine', 0.16, 'sfx', 960, 0.04);
+      this.playNoise(0.24, 0.18, 950, 'bandpass', 0.02);
+    }
+
+    sfxPrismBeam() {
+      if (!this._canPlay('prism_beam', 75)) return;
+      this.playTone(880, 0.16, 'triangle', 0.18, 'sfx', 1320);
+      this.playTone(1174, 0.14, 'sine', 0.14, 'sfx', 1760, 0.02);
+    }
+
+    sfxFrostShatter() {
+      if (!this._canPlay('frost_shatter', 90)) return;
+      this.playNoise(0.18, 0.24, 2400, 'highpass');
+      this.playTone(1240, 0.14, 'sine', 0.16, 'sfx', 640);
+      this.playTone(1680, 0.11, 'triangle', 0.12, 'sfx', 920, 0.03);
+    }
+
+    sfxBowlingRicochet(bounce = 1) {
+      if (!this._canPlay('bowling_ricochet', 65)) return;
+      const base = 360 + Math.min(6, bounce) * 75;
+      this.playTone(base, 0.12, 'triangle', 0.22, 'sfx', base * 1.32);
+    }
   }
 
   window.PVZ.Audio = new SoundEngine();

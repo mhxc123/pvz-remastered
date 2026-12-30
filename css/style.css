@@ -1900,6 +1900,15 @@ html, body {
   border-color: #d0bfff !important;
   color: #fff !important;
 }
+.sandbox-share-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.sandbox-share-row button {
+  padding: 3px 4px !important;
+  font-size: 10px !important;
+}
 .sandbox-mult-bar, .sandbox-row-bar {
   display: flex;
   align-items: center;

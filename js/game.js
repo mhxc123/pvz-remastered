@@ -929,6 +929,49 @@ window.PVZ = window.PVZ || {};
       } catch (e) { /* ignore */ }
     }
 
+    sandboxExportBlueprintCode() {
+      if (this.mode !== 'sandbox') return '';
+      this.sandboxSaveBlueprint();
+      try {
+        const raw = localStorage.getItem('pvz_sandbox_blueprint_v1');
+        if (!raw) return '';
+        const b64 = btoa(unescape(encodeURIComponent(raw)));
+        const code = `PVZ32:${b64}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(() => {});
+        }
+        this.particles.spawnPopup(640, 210, '📤 阵型分享码已生成并复制到剪贴板!', '#a8ff47', 1.28);
+        return code;
+      } catch (e) {
+        return '';
+      }
+    }
+
+    sandboxImportBlueprintCode(rawInput) {
+      if (this.mode !== 'sandbox') return false;
+      const trimmed = String(rawInput || '').trim();
+      if (!trimmed) return false;
+      try {
+        let jsonStr = trimmed;
+        if (trimmed.startsWith('PVZ32:')) {
+          jsonStr = decodeURIComponent(escape(atob(trimmed.slice(6))));
+        }
+        const bp = JSON.parse(jsonStr);
+        if (!bp || !Array.isArray(bp.cells)) {
+          this.particles.spawnPopup(640, 210, '⚠️ 无效的阵型分享码格式!', '#ff6b6b', 1.25);
+          Audio.sfxError();
+          return false;
+        }
+        localStorage.setItem('pvz_sandbox_blueprint_v1', JSON.stringify(bp));
+        this.sandboxLoadBlueprint();
+        return true;
+      } catch (e) {
+        this.particles.spawnPopup(640, 210, '⚠️ 阵型分享码解析失败，请检查完整性!', '#ff6b6b', 1.25);
+        Audio.sfxError();
+        return false;
+      }
+    }
+
     // ==================== 🔥 究极 Boss 连战塔 (Boss Rush Tower: 3 连 Boss 殿堂) ====================
     prepareBossRush(sceneId = 'day') {
       this.mode = 'bossrush';

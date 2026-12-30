@@ -1271,7 +1271,8 @@ window.PVZ = window.PVZ || {};
                 }
               }
               if (g.zomboss && !g.zomboss.dead) g.zomboss.takeDamage(420);
-              window.PVZ.Audio.sfxShoot('ice');
+              if (window.PVZ.Audio.sfxPrismBeam) window.PVZ.Audio.sfxPrismBeam();
+              else window.PVZ.Audio.sfxShoot('ice');
             }, this);
           }
           g.shake(0.55, 14);
@@ -3255,7 +3256,8 @@ window.PVZ = window.PVZ || {};
         g.particles.spawnRing(this.x, this.y - 16, 78, '#e599f7', 7);
         g.particles.spawnBeam(oldX, this.y - 18, this.x, this.y - 18, '#ae3ec9');
         g.particles.spawnPopup(this.x, this.y - 58, '🌌 虚空闪现!!', '#e599f7', 1.2);
-        window.PVZ.Audio.sfxHypno();
+        if (window.PVZ.Audio.sfxVoidRift) window.PVZ.Audio.sfxVoidRift();
+        else window.PVZ.Audio.sfxHypno();
       }
 
       // 巨人僵尸半血投掷小鬼（红眼巨人 & 黄金财神巨人连扔 2 只高速小鬼！）
@@ -3823,7 +3825,8 @@ window.PVZ = window.PVZ || {};
             g.particles.spawnBeam(this.x - 16, this.y - 24, frontP.x, frontP.y - 12, '#74c0fc');
             g.particles.spawnBurst(frontP.x, frontP.y - 10, ['#e7f5ff', '#74c0fc', '#38bdf8'], 12);
             g.particles.spawnPopup(frontP.x, frontP.y - 40, '🧊 被冰封 3.2s!', '#a5f3fc', 0.95);
-            window.PVZ.Audio.sfxFreeze();
+            if (window.PVZ.Audio.sfxFrostShatter) window.PVZ.Audio.sfxFrostShatter();
+            else window.PVZ.Audio.sfxFreeze();
           }
         }
       }

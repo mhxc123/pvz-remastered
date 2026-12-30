@@ -34,6 +34,38 @@ window.PVZ = window.PVZ || {};
 
     window.PVZ.WorldArt.updateCritters(game ? game.lastDt : 0);
 
+    // 1.5) 场景动态氛围光粒：昼/泳池/屋顶柔和金色日光尘，夜/浓雾灵动萤火虫微光
+    if (game) {
+      ctx.save();
+      const isNightEnv = scene.isNight || scene.id === 'fog';
+      const moteCount = isNightEnv ? 18 : 14;
+      for (let i = 0; i < moteCount; i++) {
+        const seed = i * 97.3;
+        if (isNightEnv) {
+          const fx = 160 + ((seed * 19 + Math.sin(time * 0.6 + i) * 62 + time * (10 + (i % 4) * 4)) % 1040);
+          const fy = 120 + ((seed * 13 + Math.cos(time * 0.85 + i * 1.4) * 44) % 540);
+          const pulse = 0.25 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.8 + i * 1.9), 2);
+          const gGlow = ctx.createRadialGradient(fx, fy, 1, fx, fy, 9);
+          gGlow.addColorStop(0, `rgba(226, 255, 130, ${pulse})`);
+          gGlow.addColorStop(0.5, `rgba(168, 255, 71, ${pulse * 0.42})`);
+          gGlow.addColorStop(1, 'rgba(168, 255, 71, 0)');
+          ctx.fillStyle = gGlow;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 9, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const sx = 120 + ((seed * 23 + time * (12 + (i % 3) * 5)) % 1120);
+          const sy = 90 + ((seed * 11 + time * 6 + Math.sin(time * 1.1 + i) * 18) % 560);
+          const alpha = 0.14 + 0.16 * (0.5 + 0.5 * Math.sin(time * 1.7 + i));
+          ctx.fillStyle = `rgba(255, 248, 200, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2 + (i % 3) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     // 2) 泳池与浓雾水路动态双层波光高光（保留原画质感同时让池水活起来）
     if (waterRows.length > 0 && game) {
       const isNightWater = scene.isNight || scene.id === 'fog';
