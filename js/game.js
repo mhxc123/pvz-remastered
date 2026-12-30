@@ -2490,6 +2490,12 @@ window.PVZ = window.PVZ || {};
           if (Math.hypot(s.x - tx, s.y - ty) < 18) {
             this.sun += s.amount;
             this.particles.spawnPopup(84, 62, `+${s.amount}`, '#ffe066', 0.8);
+            const sunEl = document.getElementById('sun-value');
+            if (sunEl) {
+              sunEl.classList.remove('sun-pop');
+              void sunEl.offsetWidth;
+              sunEl.classList.add('sun-pop');
+            }
             this.suns.splice(i, 1);
             this.ui.updateHUD(true);
           }

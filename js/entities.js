@@ -4748,6 +4748,7 @@ window.PVZ = window.PVZ || {};
       this.dyingTimer = 0;
       this.orbs = []; // 巨型滚球 { row, x, y, kind: 'fire'|'ice'|'void' }
       this.vans = []; // 房车空投预警 { row, col, x, y, timer }
+      this.stomps = []; // 原版 PvZ1 机甲巨足踩踏 2×2 预警 { row, col, x, y, timer, maxTimer }
       this.meteors = []; // 星渊陨石预警圈 { row, col, x, y, timer, maxTimer }
       this.portals = []; // 次元召唤门 { row, x, y, timer }
       this.actionCount = 0;
@@ -4817,6 +4818,7 @@ window.PVZ = window.PVZ || {};
         this.dyingTimer = 2.6;
         this.orbs = [];
         this.vans = [];
+        this.stomps = [];
         this.meteors = [];
         this.portals = [];
         window.PVZ.Audio.sfxExplosion(true);
@@ -5030,6 +5032,33 @@ window.PVZ = window.PVZ || {};
         }
       }
 
+      // 原版 PvZ1 僵王机甲巨足踩踏结算（2×2 区域重击）
+      for (let i = this.stomps.length - 1; i >= 0; i--) {
+        const st = this.stomps[i];
+        st.timer -= dt;
+        if (st.timer <= 0) {
+          g.shake(0.42, 12);
+          window.PVZ.Audio.sfxBossStomp();
+          g.particles.spawnRing(st.x, st.y + 20, 125, '#ffd43b', 9);
+          g.particles.spawnBurst(st.x, st.y + 20, ['#868e96', '#ff922b', '#7a5230'], 24, { speedMax: 220 });
+          g.particles.spawnPopup(st.x, st.y - 24, '🦶 巨足重踏!!', '#ffd43b', 1.35);
+          for (let dr = 0; dr <= 1; dr++) {
+            for (let dc = 0; dc <= 1; dc++) {
+              const nr = st.row + dr;
+              const nc = st.col + dc;
+              if (nr >= 0 && nr < g.scene.rows && nc >= 0 && nc < g.scene.cols) {
+                const tile = g.getTile(nr, nc);
+                const dmg = this.isHybrid ? 3600 : 9999;
+                if (tile.armor && !tile.armor.dead) tile.armor.takeDamage(dmg);
+                else if (tile.plant && !tile.plant.dead) tile.plant.takeDamage(dmg);
+                if (!this.isHybrid && tile.carrier && !tile.carrier.dead) tile.carrier.takeDamage(9999);
+              }
+            }
+          }
+          this.stomps.splice(i, 1);
+        }
+      }
+
       const wantDip = this.headDown ? 1 : 0;
       this.headDip += (wantDip - this.headDip) * Math.min(1, dt * 4.5);
 
@@ -5142,7 +5171,7 @@ window.PVZ = window.PVZ || {};
               this.stateTimer = 8.4 * paceMult;
             }
           } else {
-            const r = this.actionCount % 4;
+            const r = this.actionCount % 5;
             if (r === 1) {
               this.state = 'fireball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
@@ -5165,6 +5194,15 @@ window.PVZ = window.PVZ || {};
               window.PVZ.Audio.sfxWaveHorn();
               this.spawnMinions(this.phase2 ? 2 : 1);
               this.stateTimer = 9.2 * paceMult;
+            } else if (r === 4) {
+              // 原版 PvZ1 机甲巨足踩踏前排 2×2 区域
+              const sr = Math.floor(Math.random() * (g.scene.rows - 1));
+              const sc = 4 + Math.floor(Math.random() * 3);
+              const sp = g.cellCenter(sr, sc);
+              this.stomps.push({ row: sr, col: sc, x: sp.x + 36, y: sp.y + 10, timer: 2.4, maxTimer: 2.4 });
+              window.PVZ.Audio.sfxBossStomp();
+              g.ui.showBanner('🦶 僵王抬起巨足！注意前排踩踏预警！', 'gold', 2100);
+              this.stateTimer = 8.4 * paceMult;
             } else {
               this.spawnMinions(this.phase2 ? 3 : 2);
               this.stateTimer = 8.6 * paceMult;

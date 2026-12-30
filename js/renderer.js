@@ -2722,13 +2722,18 @@ window.PVZ = window.PVZ || {};
       ctx.translate(0, 36 * depthScale + fallDropY);
       if (zombie.hypnotized || zombie.walkRight) ctx.scale(-1, 1);
 
-      // 1) 冰车 / 投篮车 / 割草机载具：引擎震动与发射后坐力
+      // 1) 冰车 / 投篮车 / 割草机载具：屋顶坡度贴合 + 轮子紧贴阴影 + 引擎微震与发射后坐力
       if (zombie.type === 'zomboni' || zombie.type === 'catapult' || zombie.type === 'mower_zombie') {
-        const rumble = isFrozen ? 0 : Math.sin(time * 32) * 1.7;
+        const rumble = isFrozen ? 0 : Math.sin(time * 28) * 1.2;
         const cRec = zombie.catapultRecoil || 0;
-        const squash = isFrozen ? 1 : 1 + Math.sin(time * 16) * 0.018;
-        ctx.translate(cRec * 5, rumble);
-        ctx.rotate(cRec * 0.14);
+        const squash = isFrozen ? 1 : 1 + Math.sin(time * 14) * 0.014;
+        let vehTilt = 0;
+        if (zombie.game && zombie.game.scene && zombie.game.scene.isRoof) {
+          const vCol = zombie.game.xToCol(zombie.row, zombie.x);
+          vehTilt = vCol < 4 ? -0.10 : (vCol === 4 ? 0 : 0.025);
+        }
+        ctx.translate(cRec * 5, 10 * depthScale + rumble);
+        ctx.rotate(vehTilt + cRec * 0.14);
         ctx.scale(1 / squash, squash);
         ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
       }
@@ -4159,6 +4164,26 @@ window.PVZ = window.PVZ || {};
       ctx.font = '900 18px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`🚐 房车空投 ${v.timer.toFixed(1)}s`, v.x, v.y + 30);
+      ctx.restore();
+    }
+    // 原版 PvZ1 僵王机甲巨足踩踏 2×2 预警阴影
+    for (const st of (boss.stomps || [])) {
+      ctx.save();
+      const prog = 1 - Math.max(0, st.timer / (st.maxTimer || 2.4));
+      const pulse = 0.55 + 0.45 * Math.sin(time * 16);
+      ctx.fillStyle = `rgba(25, 18, 15, ${0.28 + prog * 0.34})`;
+      ctx.strokeStyle = `rgba(255, 146, 43, ${0.65 + pulse * 0.35})`;
+      ctx.lineWidth = 3.5;
+      roundedRect(ctx, st.x - 86, st.y - 42, 172, 142, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.strokeStyle = '#2a1204';
+      ctx.lineWidth = 3.5;
+      ctx.font = '900 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
+      ctx.fillText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
       ctx.restore();
     }
 

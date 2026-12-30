@@ -2042,3 +2042,14 @@ html, body {
   grid-template-columns: repeat(5, 1fr);
   gap: 8px;
 }
+
+/* v39 原版 PvZ1 阳光入袋弹跳反馈 */
+#sun-value.sun-pop {
+  display: inline-block;
+  animation: sunPop 0.24s ease-out;
+}
+@keyframes sunPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); color: #d9480f; }
+  100% { transform: scale(1); }
+}
