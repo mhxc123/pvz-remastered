@@ -34,15 +34,30 @@ window.PVZ = window.PVZ || {};
 
     window.PVZ.WorldArt.updateCritters(game ? game.lastDt : 0);
 
-    // 2) 泳池动态波光高光层（柔和叠加在手绘池水上，保留原画质感同时让池水活起来）
-    if (scene.id === 'pool' && waterRows.length > 0 && game) {
+    // 2) 泳池与浓雾水路动态双层波光高光（保留原画质感同时让池水活起来）
+    if (waterRows.length > 0 && game) {
+      const isNightWater = scene.isNight || scene.id === 'fog';
       ctx.save();
       for (const r of waterRows) {
         const m = game.getRowMetrics(r);
-        ctx.strokeStyle = 'rgba(220, 252, 255, 0.36)';
+        const span = Math.max(100, m.xRight - m.xLeft - 44);
+        // 柔和水底焦散光斑
+        for (let k = 0; k < 5; k++) {
+          const cx = m.xLeft + 30 + ((k * 165 + time * 16 + r * 72) % span);
+          const cy = m.yTop + m.cellH * (0.35 + (k % 2) * 0.3) + Math.sin(time * 2.1 + k + r) * 4;
+          const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
+          cg.addColorStop(0, isNightWater ? 'rgba(145, 220, 255, 0.16)' : 'rgba(215, 252, 255, 0.24)');
+          cg.addColorStop(1, 'rgba(215, 252, 255, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 34, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 表层波纹高光线
+        ctx.strokeStyle = isNightWater ? 'rgba(185, 232, 255, 0.28)' : 'rgba(220, 252, 255, 0.38)';
         ctx.lineWidth = 2;
         for (let i = 0; i < 8; i++) {
-          const wx = m.xLeft + ((i * 104 + time * 24 + r * 45) % (m.xRight - m.xLeft - 40));
+          const wx = m.xLeft + ((i * 104 + time * 24 + r * 45) % span);
           const wy = m.yTop + 14 + (i % 3) * 20 + Math.sin(time * 2.8 + i) * 3;
           ctx.beginPath();
           ctx.moveTo(wx, wy);
@@ -2297,15 +2312,22 @@ window.PVZ = window.PVZ || {};
     ctx.translate(zombie.x, zombie.y - (zombie.jumpHeight || 0));
     const fieldScale = 1.18;
 
+    const isSwimmingZombie = (zombie.type === 'ducky' || zombie.inWater) && !zombie.hasBalloon && zombie.type !== 'cattail_balloon';
     const shadowScale = Math.max(0.45, 1 - (zombie.jumpHeight || 0) / 140);
     ctx.save();
     ctx.translate(0, (zombie.jumpHeight || 0));
     const sw = zombie.type === 'zomboni' || zombie.type === 'catapult' ? 50 : zombie.isBoss ? 46 : zombie.type === 'imp' ? 18 : 26;
-    const shY = 34 * fieldScale;
+    const shY = isSwimmingZombie ? 26 * fieldScale : 34 * fieldScale;
     const shGrad = ctx.createRadialGradient(0, shY, 2, 0, shY, sw * shadowScale);
-    shGrad.addColorStop(0, 'rgba(10, 14, 8, 0.46)');
-    shGrad.addColorStop(0.58, 'rgba(10, 14, 8, 0.24)');
-    shGrad.addColorStop(1, 'rgba(10, 14, 8, 0)');
+    if (isSwimmingZombie) {
+      shGrad.addColorStop(0, 'rgba(8, 52, 72, 0.34)');
+      shGrad.addColorStop(0.65, 'rgba(18, 92, 118, 0.16)');
+      shGrad.addColorStop(1, 'rgba(18, 92, 118, 0)');
+    } else {
+      shGrad.addColorStop(0, 'rgba(10, 14, 8, 0.46)');
+      shGrad.addColorStop(0.58, 'rgba(10, 14, 8, 0.24)');
+      shGrad.addColorStop(1, 'rgba(10, 14, 8, 0)');
+    }
     ctx.fillStyle = shGrad;
     ctx.beginPath();
     ctx.ellipse(0, shY, sw * shadowScale * 1.12, 11 * shadowScale, 0, 0, Math.PI * 2);
@@ -2620,14 +2642,41 @@ window.PVZ = window.PVZ || {};
           ctx.drawImage(zSprite, -sz * 0.5, -sz * 0.5, sz, sz);
         }
       }
-      // 2) 泳池游泳/鸭子圈僵尸：水面上下浮沉摇摆
-      else if (zombie.type === 'ducky' || zombie.inWater) {
-        const bob = isFrozen ? 0 : Math.sin(time * 3.8 + (zombie.animOffset || 0)) * 4.5;
-        const rock = isFrozen ? 0 : Math.cos(time * 3.2 + (zombie.animOffset || 0)) * 0.075;
+      // 2) 泳池游泳/鸭子圈僵尸：真实水面涉水裁切（隐藏腿脚在水下 + 水线白沫环 + 浮沉摇摆）
+      else if (isSwimmingZombie) {
+        const bob = isFrozen ? 0 : Math.sin(time * 3.8 + (zombie.animOffset || 0)) * 3.8;
+        const rock = isFrozen ? 0 : Math.cos(time * 3.2 + (zombie.animOffset || 0)) * 0.068;
         const bite = zombie.eating ? Math.pow(Math.max(0, Math.sin(zombie.bitePhase || 0)), 2) : 0;
+        const swImg = zSprite.naturalWidth || 256;
+        const shImg = zSprite.naturalHeight || 256;
+        const waterCut = zombie.type === 'ducky' ? 0.72 : 0.65;
+        const drawH = sz * waterCut;
+        const waterLineY = -6 * depthScale;
+        ctx.save();
         ctx.translate(-bite * 8, bob);
         ctx.rotate(rock - bite * 0.16 + recoil * 0.16 + fallRot);
-        ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
+        if (zombie.headless) {
+          const topCut = Math.floor(shImg * 0.34);
+          const srcH = Math.max(8, Math.floor(shImg * waterCut) - topCut);
+          const dstH = drawH * (srcH / (shImg * waterCut));
+          ctx.drawImage(zSprite, 0, topCut, swImg, srcH, -sz * 0.5, waterLineY - dstH, sz, dstH);
+        } else {
+          ctx.drawImage(zSprite, 0, 0, swImg, Math.floor(shImg * waterCut), -sz * 0.5, waterLineY - drawH, sz, drawH);
+        }
+        ctx.restore();
+        // 水线漫反射白沫环，自然融合上半身与池水
+        ctx.save();
+        ctx.translate(0, waterLineY + bob * 0.35);
+        ctx.strokeStyle = 'rgba(225, 250, 255, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, sz * 0.27, 6.5 * depthScale, 0, 0.12 * Math.PI, 0.88 * Math.PI);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(120, 224, 245, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, sz * 0.29, 7.5 * depthScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
       // 2.5) 持有道具/特殊造型僵尸：整体零切缝 2.5D 弹性步态 + 啃咬前扑，保持手绘原画 100% 完整精致！
       else if (
@@ -2887,10 +2936,52 @@ window.PVZ = window.PVZ || {};
       return;
     }
     if (zSprite) {
-      const sz = (type === 'gargantuar' ? 124 : type === 'zomboni' || type === 'catapult' ? 114 : 96) * scale;
+      const isGarg = type === 'gargantuar' || type === 'red_gargantuar' || type === 'golden_gargantuar' || type === 'obsidian_garg' || type === 'icecar_garg';
+      const isVeh = type === 'zomboni' || type === 'catapult' || type === 'mower_zombie';
+      const baseSz = isGarg ? 114 : isVeh ? 108 : 94;
+      const sz = baseSz * scale;
+      const isBrokenArmor = demoMode === 'damaged' && (
+        type === 'conehead' || type === 'buckethead' || type === 'screendoor' ||
+        type === 'newspaper' || type === 'ladder' || type === 'balloon'
+      );
+      const drawSprite = (isBrokenArmor && window.PVZ.WorldArt.getSprite('zombie_basic')) || zSprite;
       ctx.save();
-      ctx.translate(x, y);
-      ctx.drawImage(zSprite, -sz * 0.5, -sz * 0.55, sz, sz);
+      ctx.translate(x, y + sz * 0.45);
+      if (demoMode === 'eat') {
+        const bite = Math.pow(Math.max(0, Math.sin(time * 8.2)), 2);
+        ctx.translate(-bite * 8 * scale, 0);
+        ctx.rotate(-0.06 - bite * 0.18);
+        ctx.scale(1 + bite * 0.08, 1 - bite * 0.06);
+      } else if (demoMode === 'damaged') {
+        const wob = Math.sin(time * 13) * 0.10;
+        ctx.translate(Math.sin(time * 22) * 2.5 * scale, 0);
+        ctx.rotate(wob);
+        if (Math.sin(time * 10) > 0.55) ctx.filter = 'brightness(1.55) saturate(1.4)';
+      } else if (demoMode === 'dying') {
+        const p = (time * 0.55) % 1;
+        let rot = 0;
+        let alpha = 1;
+        let dropY = 0;
+        if (p < 0.42) {
+          rot = Math.sin(p * 20) * 0.15;
+        } else {
+          const fp = (p - 0.42) / 0.58;
+          const ease = Math.min(1, fp * fp * 1.45);
+          rot = -ease * 1.42;
+          dropY = ease * 10 * scale;
+          if (fp > 0.68) alpha = Math.max(0.15, 1 - (fp - 0.68) / 0.32);
+        }
+        ctx.globalAlpha *= alpha;
+        ctx.translate(0, dropY);
+        ctx.rotate(rot);
+      } else if (demoMode === 'walk') {
+        const step = Math.sin(time * 4.6);
+        const hop = Math.abs(step) * 4.2 * scale;
+        ctx.translate(0, -hop);
+        ctx.rotate(Math.cos(time * 4.6) * 0.055);
+        ctx.scale(1 + Math.abs(step) * 0.025, 1 - Math.abs(step) * 0.025);
+      }
+      ctx.drawImage(drawSprite, -sz * 0.5, -sz, sz, sz);
       ctx.restore();
       return;
     }
@@ -4349,20 +4440,20 @@ window.PVZ = window.PVZ || {};
     const fctx = _fogCtx;
     fctx.clearRect(0, 0, 1280, 720);
 
-    // 1. 右半场流动的厚重银蓝夜雾（覆盖第 4~8 列及马路，带柔和四边羽化）
+    // 1. 右半场流动的厚重银蓝夜雾（全屏纵向平滑羽化，彻底消除顶部硬边裁切）
     const fogLeft = game.scene.gridLeft + (game.scene.fogStartCol || 4) * game.scene.cellW - 36;
     const fg = fctx.createLinearGradient(fogLeft - 70, 0, fogLeft + 165, 0);
     fg.addColorStop(0, 'rgba(178, 208, 232, 0)');
     fg.addColorStop(0.45, 'rgba(192, 218, 238, 0.78)');
     fg.addColorStop(1, 'rgba(205, 226, 244, 0.92)');
     fctx.fillStyle = fg;
-    fctx.fillRect(fogLeft - 70, 82, 1280 - fogLeft + 70, 638);
+    fctx.fillRect(fogLeft - 70, 0, 1280 - fogLeft + 70, 720);
 
     // 翻涌云雾球增加立体雾气流动感与柔和边缘
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       const fx = fogLeft - 18 + ((i * 78 + Math.sin(time * 0.65 + i) * 36) % (1290 - fogLeft));
-      const fy = 128 + (i % 6) * 94 + Math.cos(time * 0.85 + i * 1.3) * 20;
-      const rad = 84 + (i % 3) * 32;
+      const fy = 48 + (i % 7) * 96 + Math.cos(time * 0.85 + i * 1.3) * 20;
+      const rad = 88 + (i % 3) * 32;
       const puff = fctx.createRadialGradient(fx, fy, 14, fx, fy, rad);
       puff.addColorStop(0, 'rgba(228, 243, 255, 0.52)');
       puff.addColorStop(0.65, 'rgba(196, 222, 242, 0.25)');
@@ -4376,22 +4467,29 @@ window.PVZ = window.PVZ || {};
     // 上下边缘柔和羽化，彻底消除硬矩形边界
     fctx.save();
     fctx.globalCompositeOperation = 'destination-in';
-    const vFade = fctx.createLinearGradient(0, 82, 0, 720);
-    vFade.addColorStop(0, 'rgba(0,0,0,0)');
-    vFade.addColorStop(0.11, 'rgba(0,0,0,1)');
-    vFade.addColorStop(0.9, 'rgba(0,0,0,1)');
-    vFade.addColorStop(1, 'rgba(0,0,0,0)');
+    const vFade = fctx.createLinearGradient(0, 0, 0, 720);
+    vFade.addColorStop(0, 'rgba(0,0,0,0.35)');
+    vFade.addColorStop(0.14, 'rgba(0,0,0,1)');
+    vFade.addColorStop(0.92, 'rgba(0,0,0,1)');
+    vFade.addColorStop(1, 'rgba(0,0,0,0.4)');
     fctx.fillStyle = vFade;
-    fctx.fillRect(0, 82, 1280, 638);
+    fctx.fillRect(0, 0, 1280, 720);
     fctx.restore();
 
-    // 2. 用 destination-out 在每株【路灯花】与【火炬树桩】周围挖出明亮柔和的驱雾光圈！
+    // 2. 用 destination-out 在【路灯花】及各类火系/圣光/神级发光植物周围挖出明亮柔和的驱雾光圈！
+    const getFogLightRadius = (p) => {
+      if (p.type === 'plantern') return 250;
+      if (p.type === 'omniverse_prism_god' || p.type === 'genesis_god_flower' || p.type === 'solar_cannon') return 210;
+      if (p.type === 'solar_sage' || p.type === 'sun_torchwood' || p.type === 'inferno_torch' || p.type === 'plasma_torch' || p.type === 'dragon_fire_king' || p.type === 'twin_dragon_breath') return 165;
+      if (p.type === 'torchwood' || p.type === 'torch_nut' || (p.def && p.def.igniteFire)) return 128;
+      return 0;
+    };
     fctx.save();
     fctx.globalCompositeOperation = 'destination-out';
     for (const p of game.plants) {
       if (p.dead) continue;
-      if (p.type === 'plantern' || p.type === 'torchwood') {
-        const radius = p.type === 'plantern' ? 245 : 112;
+      const radius = getFogLightRadius(p);
+      if (radius > 0) {
         const hole = fctx.createRadialGradient(p.x, p.y, radius * 0.34, p.x, p.y, radius);
         hole.addColorStop(0, 'rgba(0,0,0,1)');
         hole.addColorStop(0.68, 'rgba(0,0,0,0.92)');
@@ -4407,16 +4505,19 @@ window.PVZ = window.PVZ || {};
     ctx.save();
     ctx.globalAlpha = clearAlpha;
     ctx.drawImage(_fogCanvas, 0, 0);
-    // 给路灯花叠加一圈暖金灯光晕，让驱雾光圈充满夜间温暖氛围
+    // 给路灯花与发光植物叠加暖金灯光晕，让驱雾光圈充满夜间温暖氛围
     for (const p of game.plants) {
-      if (!p.dead && p.type === 'plantern') {
-        const warm = ctx.createRadialGradient(p.x, p.y - 8, 12, p.x, p.y - 8, 145);
-        warm.addColorStop(0, 'rgba(255, 224, 102, 0.24)');
+      if (p.dead) continue;
+      const rad = getFogLightRadius(p);
+      if (rad > 0) {
+        const haloR = Math.round(rad * 0.6);
+        const warm = ctx.createRadialGradient(p.x, p.y - 8, 12, p.x, p.y - 8, haloR);
+        warm.addColorStop(0, 'rgba(255, 224, 102, 0.22)');
         warm.addColorStop(0.55, 'rgba(255, 196, 64, 0.08)');
         warm.addColorStop(1, 'rgba(255, 196, 64, 0)');
         ctx.fillStyle = warm;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - 8, 145, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - 8, haloR, 0, Math.PI * 2);
         ctx.fill();
       }
     }

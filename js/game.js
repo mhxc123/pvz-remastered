@@ -120,6 +120,7 @@ window.PVZ = window.PVZ || {};
         totalKills: 0,
         achievements: [],
         customDecks: [null, null, null],
+        shakeEnabled: true,
         upgrades: {
           extraSlot: 0,
           startSun: 0,
@@ -133,11 +134,17 @@ window.PVZ = window.PVZ || {};
         const raw = localStorage.getItem('pvz_remastered_save_v2');
         if (raw) {
           const parsed = JSON.parse(raw);
-          return {
+          const merged = {
             ...defaults,
             ...parsed,
             upgrades: { ...defaults.upgrades, ...(parsed.upgrades || {}) }
           };
+          merged.coins = Number.isFinite(merged.coins) ? Math.max(0, Math.floor(merged.coins)) : defaults.coins;
+          merged.maxLevel = Number.isFinite(merged.maxLevel) ? Math.max(1, Math.floor(merged.maxLevel)) : defaults.maxLevel;
+          merged.bestEndlessWave = Number.isFinite(merged.bestEndlessWave) ? Math.max(0, Math.floor(merged.bestEndlessWave)) : 0;
+          merged.totalKills = Number.isFinite(merged.totalKills) ? Math.max(0, Math.floor(merged.totalKills)) : 0;
+          merged.shakeEnabled = parsed.shakeEnabled !== false;
+          return merged;
         }
       } catch (e) {}
       return defaults;
@@ -364,6 +371,7 @@ window.PVZ = window.PVZ || {};
     }
 
     shake(duration, amp) {
+      if (this.save && this.save.shakeEnabled === false) return;
       // 平滑阻尼微震系统：随剩余时间自然衰减 + 2x/3x 倍速大幅收敛，彻底杜绝高倍速震糊画面！
       const speedDamp = this.speedMult >= 3 ? 0.15 : this.speedMult >= 2 ? 0.38 : 1.0;
       const maxCap = this.speedMult >= 3 ? 1.0 : this.speedMult >= 2 ? 2.4 : 5.5;
@@ -880,9 +888,19 @@ window.PVZ = window.PVZ || {};
         for (const item of bp.cells) {
           if (item.r < 0 || item.r >= this.scene.rows || item.c < 0 || item.c >= this.scene.cols) continue;
           const tile = this.grid[item.r][item.c];
+          const isWater = this.scene.waterRows.includes(item.r);
           if (item.carrier && Config.PLANTS[item.carrier]) {
             const p = new Plant(item.carrier, item.r, item.c, this);
             tile.carrier = p; this.plants.push(p); restored++;
+          } else if (item.plant && Config.PLANTS[item.plant]) {
+            const pDef = Config.PLANTS[item.plant];
+            if (isWater && !pDef.aquatic && item.plant !== 'rotobaga' && item.plant !== 'cattail') {
+              const pad = new Plant('lilypad', item.r, item.c, this);
+              tile.carrier = pad; this.plants.push(pad);
+            } else if (this.scene.isRoof && !pDef.isPot) {
+              const pot = new Plant('flowerpot', item.r, item.c, this);
+              tile.carrier = pot; this.plants.push(pot);
+            }
           }
           if (item.plant && Config.PLANTS[item.plant]) {
             const p = new Plant(item.plant, item.r, item.c, this);
@@ -1024,9 +1042,14 @@ window.PVZ = window.PVZ || {};
       for (let r = 0; r < this.scene.rows; r++) {
         for (let c = 0; c < this.scene.cols; c++) {
           this.grid[r][c] = { plant: null, carrier: null, armor: null, grafts: [] };
+          if (this.scene.isRoof) {
+            const pot = new Plant('flowerpot', r, c, this);
+            this.grid[r][c].carrier = pot;
+            this.plants.push(pot);
+          }
         }
       }
-      this.particles.spawnPopup(640, 260, '🌱 草坪植物已清空', '#ffe066', 1.3);
+      this.particles.spawnPopup(640, 260, this.scene.isRoof ? '🌱 草坪植物已清空（保留屋顶花盆）' : '🌱 草坪植物已清空', '#ffe066', 1.3);
     }
 
     recordDamage(amount, x, y, isCrit = false) {
@@ -1785,8 +1808,9 @@ window.PVZ = window.PVZ || {};
       if (this.isIceAt(row, col) && plantId !== 'jalapeno') return false;
 
       // 屋顶瓦片种植规则：裸瓦片需先种【花盆】（瞬发解场植物在 Boss 战可应急直放）
+      const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'abyss_spikerock' || plantId === 'lava_spikerock';
       if (this.scene.isRoof) {
-        if (def.aquatic || plantId === 'spikeweed') return false;
+        if (def.aquatic || isGroundSpike) return false;
         if (def.isPot) return !tile.carrier && !tile.plant;
         if (def.instant && this.zomboss) return !tile.plant;
         return !!tile.carrier && !tile.plant;
@@ -1795,7 +1819,8 @@ window.PVZ = window.PVZ || {};
 
       if (def.aquatic) return isWater && !tile.carrier;
       if (isWater) {
-        if (plantId === 'spikeweed') return false;
+        if (isGroundSpike) return false;
+        if (plantId === 'rotobaga' || def.isRotobaga) return !tile.plant;
         return !!tile.carrier && !tile.plant;
       }
       return !tile.plant;
@@ -1884,8 +1909,15 @@ window.PVZ = window.PVZ || {};
           }
           const pl = new Plant(picked, row, col, this);
           pl.asleep = false;
-          if (pDef.isArmor) tile.armor = pl;
-          else tile.plant = pl;
+          if (pDef.isArmor) {
+            if (tile.armor && !tile.armor.dead) tile.armor.dead = true;
+            tile.armor = pl;
+          } else if (pDef.isCarrier || pDef.isPot) {
+            if (tile.carrier && !tile.carrier.dead) tile.carrier.dead = true;
+            tile.carrier = pl;
+          } else {
+            tile.plant = pl;
+          }
           this.plants.push(pl);
           Audio.sfxMysteryOpen(pDef.cardStyle === 'ultimate-card' || pDef.isHybrid);
           this.particles.spawnRing(pos.x, pos.y, 76, mCard.color, 7);
@@ -2117,8 +2149,20 @@ window.PVZ = window.PVZ || {};
       this.shakeAmp = 0;
       Audio.sfxWin();
 
-      const clearBonus = this.useConveyor ? 180 : (80 + this.levelConfig.id * 20);
-      this.save.coins += clearBonus;
+      let clearBonus = 180;
+      if (this.mode === 'adventure') {
+        const lid = Number(this.levelConfig && this.levelConfig.id);
+        clearBonus = 80 + (Number.isFinite(lid) ? lid : 1) * 20;
+      } else if (this.mode === 'bossrush') {
+        clearBonus = 800;
+      } else if (this.mode === 'hybrid' || this.mode === 'fusion') {
+        clearBonus = 280;
+      } else if (this.mode === 'graft' || this.mode === 'mystery') {
+        clearBonus = 300;
+      } else if (this.useConveyor) {
+        clearBonus = 180;
+      }
+      this.save.coins = (Number.isFinite(this.save.coins) ? this.save.coins : 0) + clearBonus;
       this.coinsEarnedThisMatch += clearBonus;
 
       let unlockedName = null;

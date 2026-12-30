@@ -23,7 +23,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   background: radial-gradient(circle at center, #1b2f17 0%, #091208 100%);
-  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", system-ui, sans-serif;
   color: var(--ink);
 }
 
@@ -1083,6 +1083,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   border-bottom: 2px solid rgba(90, 50, 20, 0.25);
   padding-bottom: 9px;
   margin-bottom: 12px;
@@ -1399,13 +1400,18 @@ html, body {
 .scene-card p { margin: 0; font-size: 12px; color: #614428; }
 .modal-footer-center { display: flex; justify-content: center; }
 
-/* 图鉴布局（彻底解决横向滚动条和右侧内容截断） */
+/* 图鉴布局（彻底解决横向滚动条、头部滚出视口与右侧内容截断） */
+.almanac-tabs-row {
+  flex-shrink: 0;
+}
+
 .almanac-body {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
   gap: 16px;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 #almanac-grid {
@@ -1413,8 +1419,11 @@ html, body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   align-content: start;
+  min-height: 0;
+  max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 2px 6px 2px 2px;
 }
 
@@ -1459,7 +1468,10 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-height: 0;
+  max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .almanac-preview-box {

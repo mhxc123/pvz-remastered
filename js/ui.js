@@ -559,6 +559,23 @@ window.PVZ = window.PVZ || {};
       this.el['pause-btn'].addEventListener('click', () => this.togglePause());
 
       this.el['resume-btn'].addEventListener('click', () => this.togglePause());
+      const shakeBtn = document.getElementById('toggle-shake-btn');
+      if (shakeBtn) {
+        const syncShakeBtn = () => {
+          const on = !this.game.save || this.game.save.shakeEnabled !== false;
+          shakeBtn.textContent = on ? '📳 屏幕震动：开' : '📴 屏幕震动：关';
+        };
+        syncShakeBtn();
+        shakeBtn.addEventListener('click', () => {
+          this.game.save.shakeEnabled = this.game.save.shakeEnabled === false;
+          if (!this.game.save.shakeEnabled) {
+            this.game.shakeTimer = 0;
+            this.game.shakeAmp = 0;
+          }
+          this.game.persistSave(true);
+          syncShakeBtn();
+        });
+      }
       this.el['restart-level-btn'].addEventListener('click', () => {
         this.el['pause-modal'].classList.add('hidden');
         this.restartCurrent();
@@ -1742,8 +1759,10 @@ window.PVZ = window.PVZ || {};
           c.width = 72;
           c.height = 58;
           const ctx = c.getContext('2d');
-          const zScale = id === 'gargantuar' ? 0.38 : id === 'zomboni' ? 0.5 : 0.58;
-          Renderer.drawZombiePortrait(ctx, id, 38, 39, zScale, 0.4);
+          const isGargThumb = id === 'gargantuar' || id === 'red_gargantuar' || id === 'golden_gargantuar' || id === 'obsidian_garg' || id === 'icecar_garg';
+          const isVehThumb = id === 'zomboni' || id === 'catapult' || id === 'mower_zombie';
+          const zScale = isGargThumb ? 0.44 : isVehThumb ? 0.48 : 0.56;
+          Renderer.drawZombiePortrait(ctx, id, 36, 31, zScale, 0.4);
           item.appendChild(c);
         }
         const label = document.createElement('span');
@@ -1763,7 +1782,7 @@ window.PVZ = window.PVZ || {};
 
     syncAlmanacDemoButtons() {
       if (!this.el['almanac-demo-bar']) return;
-      const show = this.almanacTab === 'zombies' && window.PVZ.ZombieRig && window.PVZ.ZombieRig.supports(this.almanacSelectedId);
+      const show = this.almanacTab === 'zombies';
       this.el['almanac-demo-bar'].classList.toggle('hidden', !show);
       document.querySelectorAll('.demo-btn').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-demo') === this.almanacZombieDemo);
@@ -1832,9 +1851,11 @@ window.PVZ = window.PVZ || {};
         if (this.almanacTab === 'plants') {
           Renderer.drawPlantPortrait(ctx, this.almanacSelectedId, 120, 84, 1.55, t);
         } else {
-          const useRig = window.PVZ.ZombieRig && window.PVZ.ZombieRig.supports(this.almanacSelectedId);
-          const sc = useRig ? 1.32 : (this.almanacSelectedId === 'gargantuar' ? 0.92 : this.almanacSelectedId === 'zomboni' || this.almanacSelectedId === 'catapult' ? 1.15 : 1.38);
-          Renderer.drawZombiePortrait(ctx, this.almanacSelectedId, 124, 92, sc, t, useRig ? this.almanacZombieDemo : null);
+          const zid = this.almanacSelectedId;
+          const isGarg = zid === 'gargantuar' || zid === 'red_gargantuar' || zid === 'golden_gargantuar' || zid === 'obsidian_garg' || zid === 'icecar_garg';
+          const isVeh = zid === 'zomboni' || zid === 'catapult' || zid === 'mower_zombie';
+          const sc = isGarg ? 1.04 : isVeh ? 1.1 : 1.24;
+          Renderer.drawZombiePortrait(ctx, zid, 122, 76, sc, t, this.almanacZombieDemo || 'walk');
         }
         this.almanacAnimId = requestAnimationFrame(loop);
       };

@@ -82,18 +82,18 @@ window.PVZ = window.PVZ || {};
       gridLeft: 230,
       gridTop: 222,
       cellW: 94,
-      cellH: 86,
+      cellH: 76,
       rowBounds: [
-        { yTop: 222, yBot: 304, xLeft: 248, xRight: 1085 },
-        { yTop: 304, yBot: 388, xLeft: 230, xRight: 1098 },
-        { yTop: 388, yBot: 474, xLeft: 210, xRight: 1110 },
-        { yTop: 474, yBot: 562, xLeft: 190, xRight: 1122 },
-        { yTop: 562, yBot: 650, xLeft: 170, xRight: 1134 }
+        { yTop: 222, yBot: 294, xLeft: 248, xRight: 1085 },
+        { yTop: 294, yBot: 368, xLeft: 230, xRight: 1098 },
+        { yTop: 368, yBot: 444, xLeft: 210, xRight: 1110 },
+        { yTop: 444, yBot: 522, xLeft: 190, xRight: 1122 },
+        { yTop: 522, yBot: 600, xLeft: 170, xRight: 1134 }
       ],
       // 经典屋顶坡度曲线：前 5 列 (col 0..4) 从左向右爬升至屋脊，后 4 列 (col 5..8) 为屋顶平台
       slopeCols: 5,
       colSlopeY(col) {
-        if (col < 4) return (4 - col) * 15;
+        if (col < 4) return (4 - col) * 14;
         if (col === 4) return 0;
         return (col - 4) * 3.5;
       },
