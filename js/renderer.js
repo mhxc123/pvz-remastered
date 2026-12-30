@@ -669,12 +669,14 @@ window.PVZ = window.PVZ || {};
       ctx.fill();
     }
 
-    if (plant.type !== 'lilypad') {
+    const isRoofPottedShadow = !!(plant.game && plant.game.scene.isRoof && !plant.def.isPot && !plant.def.isArmor);
+    if (plant.type !== 'lilypad' && !isRoofPottedShadow) {
       ctx.save();
       ctx.translate(0, plant.jumpHeight || 0);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      const shY = (plant.game && plant.game.scene.isRoof && plant.def.isPot) ? 38 * depthScale : 32 * depthScale;
       ctx.beginPath();
-      ctx.ellipse(0, 32 * depthScale, 28 * (plant.scale || 1) * depthScale, 9 * depthScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, shY, 28 * (plant.scale || 1) * depthScale, 9 * depthScale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -684,7 +686,16 @@ window.PVZ = window.PVZ || {};
     const recoil = plant.recoil || 0;
 
     if (sprite && !(plant.type === 'potatomine' && !plant.armed) && !(plant.type === 'sunpotatomine' && !plant.armed)) {
-      const sz = (plant.type === 'tallnut' || plant.type === 'tallicefruit' || plant.type === 'obsidian_tallnut' || plant.type === 'ultimate_cherry_nut' || plant.type === 'dragon_fire_king' || plant.type === 'genesis_god_flower' ? 104 : plant.type === 'cobcannon' || plant.type === 'doomcannon' || plant.type === 'ultimate_winter_cob' || plant.type === 'solar_cannon' ? 106 : plant.type === 'flowerpot' || plant.type === 'sun_pot' ? 78 : 90) * depthScale * (plant.scale || 1);
+      const isRoofPotted = !!(plant.game && plant.game.scene.isRoof && !plant.def.isPot && !plant.def.isArmor);
+      const basePlantSz = plant.type === 'tallnut' || plant.type === 'tallicefruit' || plant.type === 'obsidian_tallnut' || plant.type === 'ultimate_cherry_nut' || plant.type === 'dragon_fire_king' || plant.type === 'genesis_god_flower'
+        ? 104
+        : plant.type === 'cobcannon' || plant.type === 'doomcannon' || plant.type === 'ultimate_winter_cob' || plant.type === 'solar_cannon'
+          ? 106
+          : plant.type === 'flowerpot' || plant.type === 'sun_pot'
+            ? 74
+            : 90;
+      // 屋顶盆栽内植物按原版比例微缩至 0.84，使其根茎稳稳扎入褐色泥土且完整露出花盆笑脸！
+      const sz = basePlantSz * (isRoofPotted ? 0.84 : 1.0) * depthScale * (plant.scale || 1);
       const swell = 1 + (plant.swell || 0) * 0.35;
       const isLob = !!(plant.def.isLobber || plant.type === 'kernelpult' || plant.type === 'cabbagepult');
       const isShooter = !!(plant.def.fireRate && !isLob);
@@ -728,14 +739,16 @@ window.PVZ = window.PVZ || {};
       const cactusStretch = (plant.type === 'cactus' && plant.cactusTall > 0) ? (1 + plant.cactusTall * 0.45) : 1;
       const sx = (1 / breathe) * atkSx * swell * sunPulse * (1 + chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * (1 / Math.sqrt(cactusStretch));
       const sy = breathe * atkSy * swell * sunPulse * (1 - chewSq) * (plant.type === 'sunshroom' && !plant.grown ? 0.72 : 1) * cactusStretch;
-      // 原版 PvZ1 花盆 POT_OFFSET 精准贴合：普通植物稳稳扎根在花盆泥土里（-9px），南瓜头包覆花盆（-3px），花盆自身不抬升！
+      // 像素级校准屋顶花盆泥土锚点：
+      // 花盆本体底部微沉至 +41（笑脸占 +3..+38，褐色泥土占 -26..+3），盆内植物根部精准落于 y = -4（即 potLift = -38），完整露出花盆笑脸且绝不悬空！
+      const potBaseShift = (plant.game && plant.game.scene.isRoof && plant.def.isPot) ? 7 * depthScale : 0;
       const potLift = (plant.game && plant.game.scene.isRoof && !plant.def.isPot)
-        ? (plant.def.isArmor ? -3 * depthScale : -9 * depthScale)
+        ? (plant.def.isArmor ? -2 * depthScale : -38 * depthScale)
         : 0;
 
       ctx.save();
       // 以脚底为支点摇摆与弹跳
-      ctx.translate(atkShiftX, 34 * depthScale + atkShiftY + potLift);
+      ctx.translate(atkShiftX, 34 * depthScale + potBaseShift + atkShiftY + potLift);
       ctx.rotate(swayRot + atkRot + (plant.chewing ? Math.sin(time * 10) * 0.065 : 0) + (plant.type === 'blover' ? Math.sin(plant.bloverSpin || 0) * 0.25 : 0));
       ctx.scale(sx, sy);
 
@@ -4122,7 +4135,7 @@ window.PVZ = window.PVZ || {};
       ctx.fill();
       ctx.restore();
 
-      ctx.rotate(-time * 7.5);
+      ctx.rotate(-time * 3.8);
       const grad = ctx.createRadialGradient(-10, -10, 6, 0, 0, 44);
       if (isVoidOrb) {
         grad.addColorStop(0, '#ffffff');

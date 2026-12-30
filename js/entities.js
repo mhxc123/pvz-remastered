@@ -4737,7 +4737,7 @@ window.PVZ = window.PVZ || {};
       this.x = 1145;
       this.y = 370;
       this.state = 'idle'; // idle | fireball | iceball | dualball | voidball | emp | stunned | dying
-      this.stateTimer = this.isVoid ? 3.4 : this.isHybrid ? 4.2 : 5.5;
+      this.stateTimer = this.isVoid ? 7.5 : this.isHybrid ? 8.2 : 9.5;
       this.targetRow = 2;
       this.targetRow2 = 3;
       this.headDown = false;
@@ -4979,7 +4979,8 @@ window.PVZ = window.PVZ || {};
 
       for (let i = this.orbs.length - 1; i >= 0; i--) {
         const o = this.orbs[i];
-        o.x -= (this.isHybrid ? 255 : 240) * dt;
+        // 对齐原版 PvZ1 滚球速度（约 120px/s，横穿屋顶需 7.5~8 秒，留足寒冰菇/火爆辣椒反制时间！）
+        o.x -= (this.isHybrid ? 135 : 120) * dt;
         o.y = g.getRoofY(o.row, o.x) - 10;
         if (Math.random() < dt * 18) {
           g.particles.spawnBurst(o.x + 24, o.y, o.kind === 'fire' ? ['#ff4d2e', '#ff922b', '#ffd43b'] : ['#74c0fc', '#e7f5ff'], 2, { speedMax: 75 });
@@ -5037,7 +5038,7 @@ window.PVZ = window.PVZ || {};
         if (this.stunTimer <= 0) {
           this.state = 'idle';
           this.headDown = false;
-          this.stateTimer = 4.0;
+          this.stateTimer = 7.2;
         }
         return;
       }
@@ -5051,7 +5052,7 @@ window.PVZ = window.PVZ || {};
         );
       }
 
-      const paceMult = this.phase3 ? 0.68 : this.phase2 ? 0.78 : 1.0;
+      const paceMult = this.phase3 ? 0.78 : this.phase2 ? 0.88 : 1.0;
       this.stateTimer -= dt;
       if (this.state === 'idle') {
         if (this.stateTimer <= 0) {
@@ -5063,23 +5064,23 @@ window.PVZ = window.PVZ || {};
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.targetRow2 = (this.targetRow + 2) % g.scene.rows;
               this.headDown = true;
-              this.stateTimer = 3.5 * paceMult;
+              this.stateTimer = 4.4 * paceMult;
               window.PVZ.Audio.sfxBossBall(false);
               g.ui.showBanner(`🌌 深渊虚空裂隙炮蓄力第 ${this.targetRow + 1} 路!!`, 'gold', 2200);
             } else if (r === 2) {
               this.spawnAstralMeteors(this.phase3 ? 4 : 3);
               g.ui.showBanner('☄️ 星渊陨石雨锁敌！注意护甲！', 'red', 2100);
-              this.stateTimer = 4.5 * paceMult;
+              this.stateTimer = 7.2 * paceMult;
             } else if (r === 3) {
               this.spawnDimensionPortal();
-              this.spawnMinions(this.phase3 ? 5 : 4);
-              this.stateTimer = 4.8 * paceMult;
+              this.spawnMinions(this.phase3 ? 3 : 2);
+              this.stateTimer = 7.8 * paceMult;
             } else if (r === 4) {
               this.state = 'dualball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.targetRow2 = (this.targetRow + 2) % g.scene.rows;
               this.headDown = true;
-              this.stateTimer = 3.6 * paceMult;
+              this.stateTimer = 4.5 * paceMult;
               window.PVZ.Audio.sfxBossBall(true);
               g.ui.showBanner(`🌌❄️🔥 虚空冰火双球齐发!!`, 'gold', 2200);
             } else {
@@ -5090,8 +5091,8 @@ window.PVZ = window.PVZ || {};
               });
               window.PVZ.Audio.sfxShoot('ice');
               g.shake(0.38, 11);
-              this.spawnMinions(4);
-              this.stateTimer = 4.6 * paceMult;
+              this.spawnMinions(3);
+              this.stateTimer = 7.6 * paceMult;
             }
           } else if (this.isHybrid) {
             const r = this.actionCount % 5;
@@ -5099,14 +5100,14 @@ window.PVZ = window.PVZ || {};
               this.state = 'iceball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.headDown = true;
-              this.stateTimer = 3.8 * paceMult;
+              this.stateTimer = 4.6 * paceMult;
               window.PVZ.Audio.sfxBossBall(true);
               g.ui.showBanner(`❄️ 究极冰球蓄力第 ${this.targetRow + 1} 路！辣椒/高甲防御！`, 'green', 2200);
             } else if (r === 2 && !this.phase3) {
               this.state = 'fireball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.headDown = true;
-              this.stateTimer = 3.8 * paceMult;
+              this.stateTimer = 4.6 * paceMult;
               window.PVZ.Audio.sfxBossBall(false);
               g.ui.showBanner(`🔥 究极火球蓄力第 ${this.targetRow + 1} 路！寒冰反制！`, 'red', 2200);
             } else if (r === 1 || r === 2) {
@@ -5115,7 +5116,7 @@ window.PVZ = window.PVZ || {};
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.targetRow2 = (this.targetRow + 2) % g.scene.rows;
               this.headDown = true;
-              this.stateTimer = 4.0 * paceMult;
+              this.stateTimer = 4.8 * paceMult;
               window.PVZ.Audio.sfxBossBall(false);
               g.ui.showBanner(`🔥❄️ 终极冰火双球齐发（第 ${this.targetRow + 1} & ${this.targetRow2 + 1} 路）!!`, 'gold', 2400);
             } else if (r === 3) {
@@ -5129,16 +5130,16 @@ window.PVZ = window.PVZ || {};
               window.PVZ.Audio.sfxShoot('ice');
               g.shake(0.32, 9);
               g.particles.spawnPopup(this.x - 100, this.y - 100, '⚡ 机甲电磁脉冲冲击!!', '#e599f7', 1.45);
-              this.spawnMinions(this.phase3 ? 5 : 4);
-              this.stateTimer = 4.8 * paceMult;
+              this.spawnMinions(this.phase3 ? 3 : 2);
+              this.stateTimer = 8.0 * paceMult;
             } else {
               const vr = Math.floor(Math.random() * (g.scene.rows - 1));
               const vc = 2 + Math.floor(Math.random() * 4);
               const vp = g.cellCenter(vr, vc);
-              this.vans.push({ row: vr, col: vc, x: vp.x, y: vp.y, timer: 2.3 });
+              this.vans.push({ row: vr, col: vc, x: vp.x, y: vp.y, timer: 2.8 });
               window.PVZ.Audio.sfxWaveHorn();
-              this.spawnMinions(this.phase3 ? 5 : 4);
-              this.stateTimer = 5.0 * paceMult;
+              this.spawnMinions(this.phase3 ? 3 : 2);
+              this.stateTimer = 8.4 * paceMult;
             }
           } else {
             const r = this.actionCount % 4;
@@ -5146,27 +5147,27 @@ window.PVZ = window.PVZ || {};
               this.state = 'fireball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.headDown = true;
-              this.stateTimer = 4.2 * paceMult;
+              this.stateTimer = 5.0 * paceMult;
               window.PVZ.Audio.sfxBossBall(false);
               g.ui.showBanner(`🔥 第 ${this.targetRow + 1} 路火球蓄力！快种【寒冰菇】灭火！`, 'red', 2400);
             } else if (r === 2) {
               this.state = 'iceball';
               this.targetRow = Math.floor(Math.random() * g.scene.rows);
               this.headDown = true;
-              this.stateTimer = 4.2 * paceMult;
+              this.stateTimer = 5.0 * paceMult;
               window.PVZ.Audio.sfxBossBall(true);
               g.ui.showBanner(`❄️ 第 ${this.targetRow + 1} 路冰球蓄力！快种【火爆辣椒】融冰！`, 'green', 2400);
             } else if (r === 3) {
               const vr = Math.floor(Math.random() * (g.scene.rows - 1));
               const vc = 1 + Math.floor(Math.random() * 4);
               const vp = g.cellCenter(vr, vc);
-              this.vans.push({ row: vr, col: vc, x: vp.x, y: vp.y, timer: 2.3 });
+              this.vans.push({ row: vr, col: vc, x: vp.x, y: vp.y, timer: 2.8 });
               window.PVZ.Audio.sfxWaveHorn();
-              this.spawnMinions(this.phase2 ? 4 : 3);
-              this.stateTimer = 5.5 * paceMult;
+              this.spawnMinions(this.phase2 ? 2 : 1);
+              this.stateTimer = 9.2 * paceMult;
             } else {
-              this.spawnMinions(this.phase2 ? 5 : 4);
-              this.stateTimer = 4.8 * paceMult;
+              this.spawnMinions(this.phase2 ? 3 : 2);
+              this.stateTimer = 8.6 * paceMult;
             }
           }
         }
@@ -5195,7 +5196,7 @@ window.PVZ = window.PVZ || {};
           g.shake(0.32, 9);
           this.headDown = false;
           this.state = 'idle';
-          this.stateTimer = 4.8 * paceMult;
+          this.stateTimer = (this.isHybrid ? 7.4 : 8.8) * paceMult;
         }
       }
     }
@@ -5214,7 +5215,8 @@ window.PVZ = window.PVZ || {};
       for (let i = 0; i < count; i++) {
         const zt = pool[Math.floor(Math.random() * pool.length)];
         const row = Math.floor(Math.random() * g.scene.rows);
-        const z = new Zombie(zt, row, 985 + i * 38, g, { carriesPlantFood: i === 0 && Math.random() < 0.42 });
+        // 拉开错峰入场间距，避免多只僵尸挤成一团瞬间压境
+        const z = new Zombie(zt, row, 1045 + i * 72, g, { carriesPlantFood: i === 0 && Math.random() < 0.42 });
         g.zombies.push(z);
       }
       window.PVZ.Audio.sfxZombieGroan();

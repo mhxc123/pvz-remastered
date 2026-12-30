@@ -1185,8 +1185,8 @@ window.PVZ = window.PVZ || {};
       this.waveIndex = 0;
       this.totalWaves = totalWaves;
       this.endlessFlag = 0;
-      // 舒缓从容的开局准备时间：普通模式 20 秒、传送带 11 秒后再出第一只僵尸
-      this.waveTimer = (this.mode === 'conveyor' || this.mode === 'bowling') ? 10.0 : 22.0;
+      // 舒缓从容的原版开局准备时间：普通模式 26 秒、传送带 14 秒后再出第一只僵尸
+      this.waveTimer = (this.mode === 'conveyor' || this.mode === 'bowling') ? 14.0 : 26.0;
       this.skySunTimer = 4.2;
       this.selectedPlant = null;
       this.aimingCob = null;
@@ -1739,14 +1739,14 @@ window.PVZ = window.PVZ || {};
         const zType = pickWeightedZombie(t5Budget);
         if (this.getZombieTier(zType) === 5) t5Budget--;
         const row = this.pickValidRow(zType);
-        // 进一步拉开波内错峰出生间距（88~112px），让僵尸自然列队依次登场
-        const offsetX = 1190 + i * (isHugeWave ? 74 : 96) + Math.random() * 48;
+        // 进一步拉开波内错峰出生间距（112~146px），让僵尸从容列队依次登场
+        const offsetX = 1205 + i * (isHugeWave ? 102 : 132) + Math.random() * 52;
         const carriesPF = Math.random() < 0.14 && this.plantFood < this.getMaxPlantFood();
         this.zombies.push(new Zombie(zType, row, offsetX, this, { hpMult, carriesPlantFood: carriesPF }));
       }
 
-      // 下一波倒计时拉长（24~32秒），留足从容发育与融合节奏
-      this.waveTimer = isHugeWave ? 32 : Math.max(21.5, 29.0 - progress * 6.5);
+      // 下一波倒计时拉长（28~38秒），确保 1x 倍速下节奏舒缓不压迫
+      this.waveTimer = isHugeWave ? 38 : Math.max(27.0, 35.0 - progress * 8.0);
       this.ui.updateProgress();
     }
 
@@ -2383,8 +2383,8 @@ window.PVZ = window.PVZ || {};
         const hasMoreWaves = this.mode === 'endless' || this.waveIndex < this.totalWaves;
         if (hasMoreWaves) {
           this.waveTimer -= gdt;
-          // 清完当前波僵尸后的缓冲窗口：前 3 波给足 10 秒安心种向日葵，之后 7.5 秒（想快可随时点提前召怪）
-          const clearWait = this.waveIndex <= 3 ? 10.0 : 7.5;
+          // 清完当前波僵尸后的缓冲窗口：前 3 波给足 12 秒安心发育，之后 9.5 秒（想快可随时点提前召怪）
+          const clearWait = this.waveIndex <= 3 ? 12.0 : 9.5;
           if (this.waveIndex > 0 && aliveEnemies === 0 && this.waveTimer > clearWait) {
             this.waveTimer = clearWait;
           }
