@@ -2710,151 +2710,66 @@ window.PVZ = window.PVZ || {};
         ctx.fill();
         ctx.restore();
       }
-      // 2.5) 持有道具/特殊造型僵尸：整体零切缝 2.5D 弹性步态 + 啃咬前扑，保持手绘原画 100% 完整精致！
-      else if (
-        (zombie.type === 'screendoor' && zombie.shieldHp > 0) ||
-        (zombie.type === 'polevaulter' && zombie.hasPole) ||
-        zombie.type === 'flag' ||
-        zombie.type === 'ladder' ||
-        zombie.type === 'blindbox' ||
-        zombie.type === 'jackbox' ||
-        zombie.type === 'digger' ||
-        zombie.type === 'balloon' ||
-        zombie.type === 'cattail_balloon' ||
-        zombie.type === 'frost_mage' ||
-        zombie.type === 'necromancer' ||
-        zombie.type === 'void_walker' ||
-        zombie.type === 'shield_mech' ||
-        zombie.type === 'newspaper'
-      ) {
+      // 2.5 & 3) 全体直立僵尸统一采用【零切缝 2.5D 重心步态引擎】：彻底消灭三段横切与裤腿垂直撕裂！
+      else {
         const stepSin = isFrozen ? 0 : Math.sin(ph);
         const stepCos = isFrozen ? 0 : Math.cos(ph);
         const biteWave = (zombie.eating && !isFrozen) ? Math.pow(Math.max(0, Math.sin(zombie.bitePhase || 0)), 2) : 0;
         const vaultRot = zombie.vaulting ? (-0.36 + zombie.vaultProgress * 0.82) : 0;
-        const isFast = zombie.type === 'polevaulter' && zombie.hasPole;
-        const isAir = zombie.hasBalloon;
-        const hop = isAir
-          ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 5.0
-          : (isPreview || isFrozen || zombie.eating) ? 0 : Math.abs(stepSin) * (isFast ? 6.5 : 4.0);
-        const lean = isAir
-          ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.05
-          : (isPreview || isFrozen) ? Math.sin(time * 2.4 + (zombie.animOffset || 0)) * 0.025
-            : zombie.eating ? (-0.05 - biteWave * 0.14)
-              : ((isFast ? -0.09 : -0.025) + stepCos * (isFast ? 0.075 : 0.048));
-        const sx = (1 + biteWave * 0.06) * (1 - recoil * 0.05) * (1 + Math.abs(stepSin) * 0.022);
-        const sy = (1 - biteWave * 0.04) * (1 - Math.abs(stepSin) * 0.022);
+        const isAir = !!(zombie.hasBalloon || zombie.type === 'cattail_balloon');
+        const isSprint = !isAir && (zombie.enraged || zombie.type === 'football' || zombie.type === 'mecha_football' || zombie.type === 'imp' || (zombie.type === 'polevaulter' && zombie.hasPole));
+        const isGiant = !!zombie.isBoss;
 
-        ctx.translate(-biteWave * 7 + recoil * 2.5, -hop);
-        ctx.rotate(fallRot + vaultRot + lean + recoil * 0.10);
+        // 屋顶坡度自适应微倾：让僵尸顺着瓦片坡度自然站立行走
+        let roofSlopeTilt = 0;
+        if (zombie.game && zombie.game.scene && zombie.game.scene.isRoof && !isAir) {
+          const zCol = zombie.game.xToCol(zombie.row, zombie.x);
+          roofSlopeTilt = zCol < 4 ? -0.10 : (zCol === 4 ? 0 : 0.025);
+        }
+
+        // 重心上下起伏与落地压缩弹性（迈步抬脚轻盈自然，落地微压缩更有重量感）
+        const strideLift = isAir
+          ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 5.0
+          : (isPreview || isFrozen || zombie.eating || zombie.vaulting)
+            ? 0
+            : Math.max(0, stepSin) * (isSprint ? 4.8 : isGiant ? 2.6 : 3.2);
+        const plantImpact = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
+          ? 0
+          : Math.pow(Math.max(0, -stepSin), 2);
+
+        // 躯干前倾 + 迈步重心摆动 + 巨人挥锤砸地前倾 + 啃咬前扑
+        const smashSwing = (isGiant && zombie.eating && !isFrozen)
+          ? Math.sin((zombie.smashCooldown || 0) * 3.8) * 0.24
+          : 0;
+        const baseLean = isAir
+          ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.045
+          : (isPreview || isFrozen)
+            ? Math.sin(time * 2.2 + (zombie.animOffset || 0)) * 0.022
+            : zombie.eating
+              ? (-0.045 - biteWave * 0.145 + smashSwing)
+              : ((isSprint ? -0.095 : isGiant ? -0.03 : -0.038) + stepCos * (isSprint ? 0.055 : isGiant ? 0.032 : 0.042));
+
+        // 整体柔顺弹性缩放与微弱惯性切变（绝不撕裂贴图！）
+        const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.012;
+        const sx = (1 + biteWave * 0.06 + plantImpact * (isGiant ? 0.038 : 0.024)) * (1 - recoil * 0.05);
+        const sy = (1 - biteWave * 0.045 - plantImpact * (isGiant ? 0.034 : 0.022) + breathe);
+        const bodySkew = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
+          ? 0
+          : stepSin * (isSprint ? 0.042 : isGiant ? 0.02 : 0.028);
+
+        ctx.translate(-biteWave * 7.5 + recoil * 3.0, -strideLift);
+        ctx.rotate(fallRot + vaultRot + roofSlopeTilt + baseLean + recoil * 0.10);
+        if (bodySkew !== 0) ctx.transform(1, 0, bodySkew, 1, 0, 0);
         ctx.scale(sx, sy);
+
         if (zombie.headless) {
-          const sw = zSprite.naturalWidth;
-          const sh = zSprite.naturalHeight;
-          const cutY = Math.floor(sh * 0.36);
-          ctx.drawImage(zSprite, 0, cutY, sw, sh - cutY, -sz * 0.5, -sz * 0.64, sz, sz * 0.64);
+          const sw = zSprite.naturalWidth || 256;
+          const sh = zSprite.naturalHeight || 256;
+          const cutY = Math.floor(sh * 0.34);
+          ctx.drawImage(zSprite, 0, cutY, sw, sh - cutY, -sz * 0.5, -sz * 0.66, sz, sz * 0.66);
         } else {
           ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
         }
-      }
-      // 3) 其余直立僵尸：Spine 风格三段关节分解（双腿左右交替剪刀跨步 + 躯干前倾啃咬冲刺 + 头部延迟跟随与受击仰头！）
-      else {
-        const sw = zSprite.naturalWidth;
-        const sh = zSprite.naturalHeight;
-        const stepSin = isFrozen ? 0 : Math.sin(ph);
-        const stepCos = isFrozen ? 0 : Math.cos(ph);
-        const biteWave = (zombie.eating && !isFrozen) ? Math.pow(Math.max(0, Math.sin(zombie.bitePhase || 0)), 2) : 0;
-        const isFast = zombie.enraged || zombie.type === 'football' || zombie.type === 'imp' || (zombie.type === 'polevaulter' && zombie.hasPole);
-
-        // 撑杆跳空中腾跃旋转
-        const vaultRot = zombie.vaulting ? (-0.36 + zombie.vaultProgress * 0.82) : 0;
-        ctx.rotate(fallRot + vaultRot);
-
-        // 髋部上下弹性起伏（小鬼弹跳更高，巨人沉重有力）
-        const hipBounce = (isPreview || isFrozen || zombie.eating)
-          ? Math.sin(time * 2.6 + (zombie.animOffset || 0)) * 1.4
-          : Math.abs(stepSin) * (zombie.type === 'imp' ? 6.5 : isFast ? 5.2 : zombie.isBoss ? 3.5 : 3.8);
-
-        // --- A. 下半身双腿段 (y: 63%..100%)：柔和交替跨步 + 抬脚（收敛幅度杜绝撕裂缝！） ---
-        const legTopRatio = 0.63;
-        const legSrcY = Math.floor(sh * legTopRatio);
-        const legSrcH = sh - legSrcY;
-        const legDstY = -sz * (1 - legTopRatio);
-        const legDstH = sz * (1 - legTopRatio);
-
-        if (zombie.eating || isPreview || isFrozen || zombie.vaulting) {
-          // 站定啃咬/待机/跳跃时微屈膝盖
-          const kneeFlex = zombie.eating ? (1 - biteWave * 0.05) : 1;
-          ctx.save();
-          ctx.scale(1 / kneeFlex, kneeFlex);
-          ctx.drawImage(zSprite, 0, legSrcY, sw, legSrcH, -sz * 0.5, legDstY, sz, legDstH);
-          ctx.restore();
-        } else {
-          const legAmp = isFast ? 0.20 : zombie.isBoss ? 0.11 : 0.15;
-          const liftAmp = isFast ? 5.5 : zombie.isBoss ? 3.5 : 4.2;
-          const leftLift = Math.max(0, stepSin) * liftAmp;
-          const rightLift = Math.max(0, -stepSin) * liftAmp;
-
-          // 左半腿
-          ctx.save();
-          ctx.translate(0, -leftLift);
-          ctx.transform(1, 0, stepSin * legAmp, 1, 0, 0);
-          ctx.drawImage(zSprite, 0, legSrcY, sw * 0.54, legSrcH, -sz * 0.5, legDstY, sz * 0.54, legDstH);
-          ctx.restore();
-
-          // 右半腿
-          ctx.save();
-          ctx.translate(0, -rightLift);
-          ctx.transform(1, 0, -stepSin * legAmp, 1, 0, 0);
-          ctx.drawImage(zSprite, sw * 0.46, legSrcY, sw * 0.54, legSrcH, -sz * 0.04, legDstY, sz * 0.54, legDstH);
-          ctx.restore();
-        }
-
-        // --- B. 躯干与双臂段 (y: 34%..68%)：以腰部为轴心前倾、冲刺、啃咬前扑、受击后仰 ---
-        const torsoTopRatio = 0.34;
-        const torsoBotRatio = 0.68;
-        const torsoSrcY = Math.floor(sh * torsoTopRatio);
-        const torsoSrcH = Math.floor(sh * (torsoBotRatio - torsoTopRatio));
-
-        const baseLean = zombie.type === 'polevaulter' && zombie.hasPole ? -0.14
-          : zombie.enraged ? -0.16
-            : zombie.armLost ? -0.11 : -0.04;
-        const walkLean = (zombie.eating || isPreview || isFrozen) ? 0 : stepCos * (isFast ? 0.11 : 0.075);
-        const smashSwing = (zombie.isBoss && zombie.eating)
-          ? Math.sin((zombie.smashCooldown || 0) * 3.8) * 0.28
-          : 0;
-        const torsoRot = baseLean + walkLean - biteWave * 0.18 + recoil * 0.16 + smashSwing;
-        const torsoLungeX = -biteWave * 9 + recoil * 4;
-        const breatheScale = 1 + Math.sin(time * 3.6 + (zombie.animOffset || 0)) * 0.022;
-
-        ctx.save();
-        ctx.translate(torsoLungeX, -sz * (1 - torsoBotRatio) - hipBounce);
-        ctx.rotate(torsoRot);
-        ctx.scale((1 + biteWave * 0.07) * (1 - recoil * 0.08), breatheScale * (1 - biteWave * 0.05));
-        ctx.drawImage(
-          zSprite,
-          0, torsoSrcY, sw, torsoSrcH,
-          -sz * 0.5, -sz * (torsoBotRatio - torsoTopRatio), sz, sz * (torsoBotRatio - torsoTopRatio)
-        );
-
-        // --- C. 头部与帽饰段 (y: 0%..39%)：延迟二次摆动 + 受击仰头弹回；无头死亡时自动隐藏！ ---
-        if (!zombie.headless) {
-          const headBotRatio = 0.39;
-          const headSrcH = Math.floor(sh * headBotRatio);
-          const neckY = -sz * (torsoBotRatio - headBotRatio) + 3;
-          const headBobRot = isFrozen ? 0
-            : isPreview ? Math.sin(time * 2.4 + (zombie.animOffset || 0)) * 0.07
-              : Math.sin(ph - 0.65) * 0.095 - biteWave * 0.14 + recoil * 0.28;
-          ctx.save();
-          ctx.translate(0, neckY);
-          ctx.rotate(headBobRot);
-          ctx.drawImage(
-            zSprite,
-            0, 0, sw, headSrcH,
-            -sz * 0.5, -sz * headBotRatio, sz, sz * headBotRatio
-          );
-          ctx.restore();
-        }
-        ctx.restore();
       }
       ctx.restore();
     } else {
@@ -4239,146 +4154,134 @@ window.PVZ = window.PVZ || {};
       ctx.restore();
     }
 
-    // 3. 僵王博士巨型机甲本体
+    // 3. 僵王博士全身高清手绘巨型机甲本体（脚底锚点 + 液压呼吸 + 低头蓄力俯冲 + 排气管蒸汽！）
     const rowY = boss.game.getRowMetrics(boss.targetRow).yCenter;
-    const baseY = 300 + Math.sin(time * 2.2) * 10;
-    const curY = baseY + (rowY - baseY) * boss.headDip;
-    const curX = boss.x - boss.headDip * 44;
+    const baseFootY = 532 + Math.sin(time * 2.2) * 4;
+    const targetFootY = Math.min(625, Math.max(430, rowY + 185));
+    const curY = baseFootY + (targetFootY - baseFootY) * boss.headDip;
+    const curX = boss.x - boss.headDip * 48;
 
     ctx.save();
     ctx.translate(curX, curY);
 
     // 机甲双层柔化接地接触阴影（AO）
-    const shY = 196 - boss.headDip * 36;
-    const shGrad = ctx.createRadialGradient(20, shY, 15, 20, shY, 132);
-    shGrad.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
-    shGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.22)');
-    shGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const shGrad = ctx.createRadialGradient(-8, -8, 18, -8, -8, 148);
+    shGrad.addColorStop(0, 'rgba(8, 10, 8, 0.56)');
+    shGrad.addColorStop(0.58, 'rgba(8, 10, 8, 0.26)');
+    shGrad.addColorStop(1, 'rgba(8, 10, 8, 0)');
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(20, shY, 132, 34, 0, 0, Math.PI * 2);
+    ctx.ellipse(-8, -8, 148, 34, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 金属圆柱渐变液压重型双腿 + 膝部装甲铆钉 + 液压银杆
-    const legH = 104 - boss.headDip * 34;
-    const pistonBob = Math.sin(time * 2.2) * 3;
-    [[-30, 42, -44, 62], [36, 44, 24, 64]].forEach(([lx, lw, bx, bw]) => {
-      const mGrad = ctx.createLinearGradient(lx, 0, lx + lw, 0);
-      mGrad.addColorStop(0, '#2b3036');
-      mGrad.addColorStop(0.32, '#868e96');
-      mGrad.addColorStop(0.55, '#adb5bd');
-      mGrad.addColorStop(0.85, '#343a40');
-      mGrad.addColorStop(1, '#1d2125');
-      ctx.fillStyle = mGrad;
-      ctx.strokeStyle = '#181a1d';
-      ctx.lineWidth = 3;
-      roundedRect(ctx, lx, 86, lw, legH, 8);
-      ctx.fill();
-      ctx.stroke();
-      // 液压银色拉杆
-      ctx.fillStyle = '#dee2e6';
-      ctx.fillRect(lx + lw * 0.42, 92 + pistonBob, 7, legH * 0.65);
-      // 膝部装甲护板 + 铆钉
-      ctx.fillStyle = boss.isHybrid ? '#4c2d5c' : '#495057';
-      roundedRect(ctx, lx - 4, 118 - boss.headDip * 12, lw + 8, 22, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffd43b';
+    // 究极冰火 / 虚空泰坦机甲专属能量场（置于机甲背后增强轮廓层次）
+    if (boss.isVoid && boss.state !== 'dying') {
+      ctx.save();
+      const vPulse = 0.88 + 0.12 * Math.sin(time * 5.2);
+      const vGlow = ctx.createRadialGradient(-10, -210, 20, -10, -210, 195 * vPulse);
+      vGlow.addColorStop(0, 'rgba(174, 62, 201, 0.42)');
+      vGlow.addColorStop(0.6, 'rgba(95, 61, 196, 0.18)');
+      vGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = vGlow;
       ctx.beginPath();
-      ctx.arc(lx + 4, 129 - boss.headDip * 12, 2.5, 0, Math.PI * 2);
-      ctx.arc(lx + lw - 4, 129 - boss.headDip * 12, 2.5, 0, Math.PI * 2);
+      ctx.arc(-10, -210, 195 * vPulse, 0, Math.PI * 2);
       ctx.fill();
-      // 重型机械装甲靴
-      ctx.fillStyle = mGrad;
-      roundedRect(ctx, bx, 170 - boss.headDip * 34, bw, 28, 9);
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    // 蓄力火球/冰球/冰火双球能量核心光环
-    if (boss.isHybrid) {
-      // 究极冰火机甲僵王常驻冰火双翼能量场！
-      const hPulse = 0.85 + 0.15 * Math.sin(time * 6);
-      const auraL = ctx.createRadialGradient(-72, -10, 8, -72, -10, 115 * hPulse);
-      auraL.addColorStop(0, boss.phase >= 2 ? 'rgba(255, 110, 40, 0.52)' : 'rgba(56, 189, 248, 0.52)');
-      auraL.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = auraL;
+      ctx.strokeStyle = 'rgba(218, 119, 242, 0.72)';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([16, 10]);
       ctx.beginPath();
-      ctx.arc(-72, -10, 115 * hPulse, 0, Math.PI * 2);
+      ctx.arc(-10, -210, 178, -time * 1.4, -time * 1.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (boss.isHybrid && boss.state !== 'dying') {
+      const hPulse = 0.88 + 0.12 * Math.sin(time * 5.5);
+      const auraH = ctx.createRadialGradient(-14, -210, 16, -14, -210, 185 * hPulse);
+      auraH.addColorStop(0, boss.phase >= 2 ? 'rgba(255, 110, 40, 0.36)' : 'rgba(56, 189, 248, 0.36)');
+      auraH.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = auraH;
+      ctx.beginPath();
+      ctx.arc(-14, -210, 185 * hPulse, 0, Math.PI * 2);
       ctx.fill();
       if (boss.phase >= 3) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(229, 153, 247, 0.78)';
-        ctx.lineWidth = 4;
-        ctx.setLineDash([16, 10]);
+        ctx.strokeStyle = 'rgba(229, 153, 247, 0.72)';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([14, 10]);
         ctx.beginPath();
-        ctx.arc(-10, -10, 152, time * 1.4, time * 1.4 + Math.PI * 2);
+        ctx.arc(-14, -210, 175, time * 1.3, time * 1.3 + Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
     }
-    if (boss.state === 'fireball' || boss.state === 'iceball' || boss.state === 'dualball') {
-      const isIce = boss.state === 'iceball';
-      const isDual = boss.state === 'dualball';
-      const pulse = 0.75 + 0.25 * Math.sin(time * 16);
-      const aura = ctx.createRadialGradient(-78, 36, 8, -78, 36, 86 * pulse);
-      aura.addColorStop(0, isDual ? 'rgba(255, 224, 102, 0.96)' : isIce ? 'rgba(190, 245, 255, 0.95)' : 'rgba(255, 235, 120, 0.95)');
-      aura.addColorStop(0.5, isDual ? 'rgba(174, 62, 201, 0.65)' : isIce ? 'rgba(56, 189, 248, 0.55)' : 'rgba(255, 90, 20, 0.55)');
-      aura.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(-78, 36, 86 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-    }
 
-    const shakeX = boss.hitFlash > 0 ? (Math.random() - 0.5) * 10 : 0;
-    ctx.translate(shakeX, 0);
-    ctx.rotate(-boss.headDip * 0.14);
-
-    if (boss.hitFlash > 0) ctx.filter = 'brightness(1.7)';
-    else if (boss.state === 'stunned') ctx.filter = 'hue-rotate(165deg) saturate(1.6) brightness(1.15)';
-    else if (boss.isVoid) ctx.filter = boss.phase >= 3 ? 'hue-rotate(255deg) saturate(1.9) contrast(1.22) brightness(0.92)' : 'hue-rotate(240deg) saturate(1.65) contrast(1.15)';
-    else if (boss.isHybrid && boss.phase >= 3) ctx.filter = 'hue-rotate(-28deg) saturate(1.55) contrast(1.12)';
-    else if (boss.isHybrid && boss.phase === 2) ctx.filter = 'hue-rotate(-14deg) saturate(1.35)';
-    if (sp) {
-      ctx.drawImage(sp, -165, -175, 320, 320);
-    }
-    ctx.filter = 'none';
-
-    // 深渊虚空泰坦僵王专属：三眼虚空发光面罩 + 漂浮星渊魔环！
-    if (boss.isVoid && boss.state !== 'dying') {
+    // 背后排气管动态蒸汽/烟雾
+    if (boss.state !== 'dying') {
       ctx.save();
-      ctx.strokeStyle = 'rgba(218, 119, 242, 0.85)';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([14, 8]);
-      ctx.beginPath();
-      ctx.arc(-8, -22, 162, -time * 1.6, -time * 1.6 + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // 三枚猩紫能量魔眼
-      [[-74, -52], [-46, -54], [-60, -72]].forEach(([ex, ey]) => {
-        ctx.fillStyle = '#f3d9fa';
-        ctx.shadowColor = '#ae3ec9';
-        ctx.shadowBlur = 14;
+      for (let i = 0; i < 4; i++) {
+        const p = (time * 0.75 + i * 0.25) % 1;
+        const px = 42 + i * 16 + p * 22;
+        const py = -318 - p * 62;
+        const rad = 8 + p * 18;
+        ctx.globalAlpha = (1 - p) * 0.36;
+        ctx.fillStyle = boss.isVoid ? '#d0bfff' : boss.phase >= 3 ? '#ffa8a8' : '#dee2e6';
         ctx.beginPath();
-        ctx.arc(ex, ey, 6.5, 0, Math.PI * 2);
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.fill();
-      });
+      }
       ctx.restore();
     }
 
-    // 投降白旗（击败瞬间升起！）
+    const shakeX = boss.hitFlash > 0 ? (Math.random() - 0.5) * 9 : 0;
+    const mechBreath = Math.sin(time * 2.5) * 0.014;
+    const crouchY = 1 - boss.headDip * 0.075 + mechBreath;
+    const crouchX = 1 + boss.headDip * 0.045 - mechBreath * 0.7;
+
+    ctx.translate(shakeX, 0);
+    ctx.rotate(-boss.headDip * 0.16);
+    ctx.scale(crouchX, crouchY);
+
+    if (boss.hitFlash > 0) ctx.filter = 'brightness(1.65)';
+    else if (boss.state === 'stunned') ctx.filter = 'hue-rotate(165deg) saturate(1.55) brightness(1.14)';
+    else if (boss.isVoid) ctx.filter = boss.phase >= 3 ? 'hue-rotate(255deg) saturate(1.85) contrast(1.2) brightness(0.92)' : 'hue-rotate(240deg) saturate(1.6) contrast(1.14)';
+    else if (boss.isHybrid && boss.phase >= 3) ctx.filter = 'hue-rotate(-26deg) saturate(1.5) contrast(1.12)';
+    else if (boss.isHybrid && boss.phase === 2) ctx.filter = 'hue-rotate(-14deg) saturate(1.32)';
+
+    if (sp) {
+      ctx.drawImage(sp, -205, -392, 396, 396);
+    }
+    ctx.filter = 'none';
+
+    // 蓄力火球/冰球/虚空裂隙炮：精准对齐机甲金属大嘴的能量蓄力光核！
+    if (boss.state === 'fireball' || boss.state === 'iceball' || boss.state === 'dualball' || boss.state === 'voidball') {
+      const isIce = boss.state === 'iceball';
+      const isDual = boss.state === 'dualball';
+      const isVoidB = boss.state === 'voidball';
+      const pulse = 0.78 + 0.22 * Math.sin(time * 18);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const aura = ctx.createRadialGradient(-74, -242, 6, -74, -242, 72 * pulse);
+      aura.addColorStop(0, isVoidB ? 'rgba(243, 217, 250, 0.96)' : isDual ? 'rgba(255, 224, 102, 0.96)' : isIce ? 'rgba(205, 248, 255, 0.96)' : 'rgba(255, 240, 140, 0.96)');
+      aura.addColorStop(0.5, isVoidB ? 'rgba(174, 62, 201, 0.68)' : isDual ? 'rgba(174, 62, 201, 0.62)' : isIce ? 'rgba(56, 189, 248, 0.58)' : 'rgba(255, 90, 20, 0.58)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(-74, -242, 72 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 投降白旗（击败瞬间从玻璃舱顶升起！）
     if (boss.state === 'dying') {
       ctx.strokeStyle = '#dee2e6';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(0, -145); ctx.lineTo(0, -235);
+      ctx.moveTo(-48, -372); ctx.lineTo(-48, -448);
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#adb5bd';
       ctx.lineWidth = 2;
-      ctx.fillRect(2, -232, 68, 42);
-      ctx.strokeRect(2, -232, 68, 42);
+      ctx.fillRect(-46, -445, 68, 40);
+      ctx.strokeRect(-46, -445, 68, 40);
     }
 
     ctx.restore();

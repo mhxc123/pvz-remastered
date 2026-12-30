@@ -3965,16 +3965,39 @@ window.PVZ = window.PVZ || {};
         }
       } else {
         this.eating = false;
-        // 丝滑自然的原版 PvZ 步态：步频与真实移动速度严格成正比，告别原地倒腾腿或一顿一顿抽搐！
-        const strideRate = this.isBoss
-          ? Math.max(1.9, this.speed * 0.17)
-          : Math.max(2.1, Math.min(7.2, this.speed * 0.185));
+        // 按兵种精细区分的真实 PvZ 步态物理：载具匀速滚进、奔跑者流畅冲刺、普通僵尸真实迈步顿挫、巨人沉重踏步！
+        const isVeh = !!this.def.isVehicle || this.type === 'zomboni' || this.type === 'catapult' || this.type === 'mower_zombie';
+        const isAir = !!(this.hasBalloon || this.type === 'cattail_balloon');
+        const isSprint = !isVeh && !isAir && (this.enraged || this.type === 'football' || this.type === 'mecha_football' || this.type === 'imp' || (this.type === 'polevaulter' && this.hasPole));
+
+        const strideRate = isVeh
+          ? 2.0
+          : isAir
+            ? 2.8
+            : this.isBoss
+              ? Math.max(1.85, Math.min(2.6, this.speed * 0.145))
+              : isSprint
+                ? Math.max(5.2, Math.min(8.2, this.speed * 0.165))
+                : Math.max(2.6, Math.min(4.8, this.speed * 0.21));
         this.stridePhase += dt * slowFactor * strideRate;
 
         const stepWave = Math.sin(this.stridePhase);
-        const stepMult = this.inWater
-          ? (0.92 + 0.12 * Math.abs(stepWave))
-          : (0.90 + 0.16 * Math.abs(stepWave));
+        let stepMult = 1.0;
+        if (isVeh) {
+          stepMult = 1.0;
+        } else if (isAir) {
+          stepMult = 0.95 + 0.10 * stepWave;
+        } else if (this.inWater) {
+          stepMult = 0.84 + 0.32 * (0.5 + 0.5 * stepWave);
+        } else if (this.isBoss) {
+          stepMult = 0.62 + 0.76 * Math.pow(0.5 + 0.5 * stepWave, 1.75);
+        } else if (isSprint) {
+          stepMult = 0.90 + 0.20 * Math.abs(stepWave);
+        } else {
+          // 经典原版僵尸踉跄迈步：前脚踏稳略作重心转移，再自然前倾迈出下一步（均值严格约等于 1.0）
+          stepMult = 0.68 + 0.64 * Math.pow(0.5 + 0.5 * stepWave, 1.35);
+        }
+
         this.x -= this.speed * slowFactor * stepMult * dt;
         if (g.scene.isRoof) {
           this.y = g.getRoofY(this.row, this.x);
@@ -3984,10 +4007,10 @@ window.PVZ = window.PVZ || {};
         const curSign = stepWave >= 0 ? 1 : -1;
         if (curSign !== this.prevStepSign) {
           this.prevStepSign = curSign;
-          if (!this.inWater && this.jumpHeight <= 0) {
+          if (!this.inWater && !isAir && !isVeh && this.jumpHeight <= 0) {
             if (this.isBoss) {
               g.particles.spawnBurst(this.x, this.y + 34, ['#b5a58a', '#7c6a52'], 5, { speedMax: 55, lift: 25, sizeMax: 5, lifeMax: 0.4 });
-            } else if (this.enraged || this.type === 'football' || (this.type === 'polevaulter' && this.hasPole)) {
+            } else if (isSprint) {
               g.particles.spawnBurst(this.x + 14, this.y + 30, ['#d8ceb8', '#9ec96b'], 3, { speedMax: 55, lift: 25, sizeMax: 4, lifeMax: 0.32 });
             }
           }
