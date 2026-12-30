@@ -1615,8 +1615,10 @@ window.PVZ = window.PVZ || {};
           const cd = sbNoCd ? 0 : (this.game.cooldowns[entry.pid] || 0);
           const pct = def.cooldown > 0 ? Math.round(Math.min(100, (cd / def.cooldown) * 100)) : 0;
           if (pct !== entry.lastPct) {
+            const prevPct = entry.lastPct;
             entry.lastPct = pct;
             entry.mask.style.height = `${pct}%`;
+            if (prevPct > 0 && pct === 0) this.flashCardReady(entry.pid);
           }
           const disabled = (!sbInf && this.game.sun < def.cost) || cd > 0;
           if (disabled !== entry.lastDisabled) {

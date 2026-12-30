@@ -1665,6 +1665,22 @@ window.PVZ = window.PVZ || {};
             }
           }
         }
+        // 原版 PvZ1 泳池/浓雾一大波经典彩蛋：泳池中段喷涌水柱钻出 2~3 只鸭子救生圈僵尸！
+        if (this.scene.waterRows && this.scene.waterRows.length > 0) {
+          const ambushCount = this.waveIndex >= this.totalWaves ? 3 : 2;
+          for (let k = 0; k < ambushCount; k++) {
+            const wr = this.scene.waterRows[k % this.scene.waterRows.length];
+            const wc = 5 + Math.floor(Math.random() * 3);
+            const wpos = this.cellCenter(wr, wc);
+            const zt = k === 0 ? 'ducky' : (Math.random() < 0.5 ? 'conehead' : 'ducky');
+            const amb = new Zombie(zt, wr, wpos.x + (Math.random() - 0.5) * 24, this);
+            this.zombies.push(amb);
+            this.particles.spawnRing(wpos.x, wpos.y + 14, 52, '#a5f3fc', 5);
+            this.particles.spawnBurst(wpos.x, wpos.y + 8, ['#e7f5ff', '#74c0fc', '#38bdf8'], 18, { speedMax: 180, lift: 120 });
+          }
+          Audio.sfxPlant(true);
+          this.particles.spawnPopup(760, 360, '🌊 僵尸从泳池中钻出来了！', '#a5f3fc', 1.3);
+        }
       } else if (this.waveIndex === 1) {
         Audio.sfxZombieGroan();
       }

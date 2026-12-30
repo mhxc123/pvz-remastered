@@ -312,6 +312,27 @@ window.PVZ = window.PVZ || {};
       ctx.moveTo(bx + cl, by + bh); ctx.lineTo(bx + 3, by + bh); ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - 3); ctx.lineTo(bx, by + bh - cl);
       ctx.stroke();
       ctx.restore();
+
+      // 原版 PvZ1 选卡半透明幽灵植物预览（屋顶自动嵌套进花盆泥土位置，所见即所得！）
+      if (selectedPlant && valid && !shovelActive && window.PVZ.WorldArt) {
+        const gSprite = window.PVZ.WorldArt.getSprite(`plant_${selectedPlant}`);
+        const gDef = window.PVZ.Config.PLANTS[selectedPlant];
+        if (gSprite && gDef) {
+          const depthScale = m.depthScale || 1.0;
+          const isRoofPotPreview = !!(scene.isRoof && !gDef.isPot && !gDef.isArmor);
+          const baseSz = gDef.isPot ? 74 : 90;
+          const gSz = baseSz * (isRoofPotPreview ? 0.84 : 1.0) * depthScale;
+          const potBaseShift = (scene.isRoof && gDef.isPot) ? 7 * depthScale : 0;
+          const potLift = (scene.isRoof && !gDef.isPot) ? (gDef.isArmor ? -2 * depthScale : -38 * depthScale) : 0;
+          const cx = hx + m.cellW * 0.5;
+          const cy = m.yCenter + sy;
+          ctx.save();
+          ctx.globalAlpha = 0.55;
+          ctx.translate(cx, cy + 34 * depthScale + potBaseShift + potLift);
+          ctx.drawImage(gSprite, -gSz * 0.5, -gSz, gSz, gSz);
+          ctx.restore();
+        }
+      }
     }
   };
 
@@ -840,7 +861,10 @@ window.PVZ = window.PVZ || {};
         ctx.fill();
       }
 
-      if (plant.hitFlash > 0) ctx.filter = 'brightness(1.6)';
+      const isShovelTarget = !!(plant.game && plant.game.shovelActive && plant.game.hoverCell &&
+        plant.game.hoverCell.row === plant.row && plant.game.hoverCell.col === plant.col);
+      if (isShovelTarget) ctx.filter = 'brightness(1.52) saturate(1.18)';
+      else if (plant.hitFlash > 0) ctx.filter = 'brightness(1.6)';
       else if (plant.asleep) ctx.filter = 'brightness(0.75) saturate(0.7)';
       else if (plant.blueFire) ctx.filter = 'hue-rotate(175deg) saturate(1.8) brightness(1.15)';
       if (plant.def.isArmor && plant.game) {
@@ -860,8 +884,11 @@ window.PVZ = window.PVZ || {};
       }
       ctx.filter = 'none';
 
-      // 坚果/高坚果/南瓜头破损阶段裂纹与委屈泪滴贴花
-      if (plant.type === 'wallnut' || plant.type === 'tallnut' || plant.type === 'pumpkin') {
+      // 原版 PvZ1 坚果/高坚果/南瓜头/护盾藤蔓 3 阶段破损裂纹与委屈泪滴贴花
+      const isDegradeWall = plant.type === 'wallnut' || plant.type === 'tallnut' || plant.type === 'primal_wallnut' ||
+        plant.type === 'endurian' || plant.type === 'obsidian_tallnut' || plant.type === 'pumpkin' ||
+        plant.type === 'sun_pumpkin' || plant.type === 'emperor_pumpkin' || plant.type === 'explode_o_vine';
+      if (isDegradeWall) {
         const hpRatio = plant.hp / plant.maxHp;
         if (hpRatio < 0.66) {
           ctx.strokeStyle = '#361a06';
@@ -879,11 +906,15 @@ window.PVZ = window.PVZ || {};
           ctx.moveTo(sz * 0.18, -sz * 0.68);
           ctx.lineTo(sz * 0.06, -sz * 0.52);
           ctx.lineTo(sz * 0.14, -sz * 0.36);
+          ctx.moveTo(-sz * 0.06, -sz * 0.58);
+          ctx.lineTo(sz * 0.02, -sz * 0.48);
           ctx.stroke();
-          if (plant.type !== 'pumpkin') {
+          if (!plant.def.isArmor) {
+            // 原版坚果/高坚果濒死时缓缓滑落的晶莹泪滴
+            const tearDrop = ((time * 1.4 + plant.animOffset) % 1) * sz * 0.12;
             ctx.fillStyle = '#74c0fc';
             ctx.beginPath();
-            ctx.arc(-sz * 0.12, -sz * 0.45, 3.8, 0, Math.PI * 2);
+            ctx.arc(-sz * 0.13, -sz * 0.48 + tearDrop, 3.6, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -3371,12 +3402,15 @@ window.PVZ = window.PVZ || {};
     const arcY = p.arcHeight || 0;
     ctx.translate(p.x, p.y - arcY);
 
-    // 地面阴影
+    // 原版 PvZ1 真实透视地面投影（随抛物线高度自动缩放淡化，屋顶精准贴合坡面瓦片）
     ctx.save();
-    ctx.translate(0, arcY);
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    const groundY = (p.game && p.game.scene && p.game.scene.isRoof)
+      ? (p.game.getRoofY(p.row, p.x) - (p.y - arcY) + 26)
+      : (arcY + 30);
+    const shScale = Math.max(0.42, 1 - arcY / 240);
+    ctx.fillStyle = `rgba(0, 0, 0, ${(0.24 * shScale).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(0, 30, p.radius * 0.9, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, groundY, Math.max(4, p.radius * 0.95 * shScale), Math.max(2.2, 4.8 * shScale), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -4266,6 +4300,51 @@ window.PVZ = window.PVZ || {};
       ctx.drawImage(sp, -205, -392, 396, 396);
     }
     ctx.filter = 'none';
+
+    // 原版 PvZ1 僵王多阶段战损反馈：血量 <66% 冒黑烟，<33% 爆出电弧火花！
+    const bossHpRatio = boss.hp / Math.max(1, boss.maxHp);
+    if (boss.state !== 'dying' && bossHpRatio < 0.66) {
+      ctx.save();
+      const smokeCnt = bossHpRatio < 0.33 ? 6 : 3;
+      for (let s = 0; s < smokeCnt; s++) {
+        const spT = (time * 0.9 + s * (1 / smokeCnt)) % 1;
+        const sx = -45 + (s % 3) * 42 + Math.sin(time * 2 + s) * 10;
+        const sy = -220 - spT * 95;
+        ctx.globalAlpha = (1 - spT) * 0.44;
+        ctx.fillStyle = '#2b2d30';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 10 + spT * 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (bossHpRatio < 0.33 && Math.sin(time * 26) > 0.25) {
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = Math.sin(time * 40) > 0 ? '#74c0fc' : '#ffd43b';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-24, -205);
+        ctx.lineTo(-42, -188);
+        ctx.lineTo(-18, -176);
+        ctx.lineTo(-34, -158);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 低头/冰封僵直时的弱点暴露提示
+    if ((boss.headDown || boss.state === 'stunned') && boss.state !== 'dying') {
+      ctx.save();
+      const vp = 0.65 + 0.35 * Math.sin(time * 10);
+      ctx.globalAlpha = vp;
+      ctx.font = '900 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#2a1204';
+      ctx.lineWidth = 3.5;
+      const tip = boss.state === 'stunned' ? '❄️ 冰封僵直 · 全力集火!' : '⚡ 弱点暴露 · 集火攻击!';
+      ctx.strokeText(tip, -45, -402);
+      ctx.fillStyle = boss.state === 'stunned' ? '#a5f3fc' : '#ffe066';
+      ctx.fillText(tip, -45, -402);
+      ctx.restore();
+    }
 
     // 蓄力火球/冰球/虚空裂隙炮：精准对齐机甲金属大嘴的能量蓄力光核！
     if (boss.state === 'fireball' || boss.state === 'iceball' || boss.state === 'dualball' || boss.state === 'voidball') {
