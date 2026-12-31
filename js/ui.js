@@ -1075,7 +1075,7 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v61';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v62';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
@@ -1567,18 +1567,29 @@ window.PVZ = window.PVZ || {};
 
     updateHUD(popSun = false) {
       const isInfSun = this.game.mode === 'sandbox' && this.game.sandboxOpts && this.game.sandboxOpts.infSun;
-      this.el['sun-value'].textContent = isInfSun ? '∞' : this.game.sun;
+      const sunTxt = isInfSun ? '∞' : String(this.game.sun);
+      if (this._lastSunTxt !== sunTxt) {
+        this._lastSunTxt = sunTxt;
+        this.el['sun-value'].textContent = sunTxt;
+      }
       if (popSun) {
         this.el['sun-value'].classList.remove('pop');
         void this.el['sun-value'].offsetWidth;
         this.el['sun-value'].classList.add('pop');
       }
-      this.el['hud-coin-value'].textContent = this.game.save.infiniteCoins ? '∞' : this.game.save.coins;
+      const coinTxt = this.game.save.infiniteCoins ? '∞' : String(this.game.save.coins);
+      if (this._lastCoinTxt !== coinTxt) {
+        this._lastCoinTxt = coinTxt;
+        this.el['hud-coin-value'].textContent = coinTxt;
+      }
       this.el['shovel-btn'].classList.toggle('active', this.game.shovelActive);
       this.el['plant-food-rack'].classList.toggle('active', this.game.pfActive);
 
-      const orbs = this.el['pf-slots'].querySelectorAll('.pf-orb');
-      orbs.forEach((orb, idx) => orb.classList.toggle('filled', idx < this.game.plantFood));
+      if (this._lastPfCount !== this.game.plantFood) {
+        this._lastPfCount = this.game.plantFood;
+        const orbs = this.el['pf-slots'].querySelectorAll('.pf-orb');
+        orbs.forEach((orb, idx) => orb.classList.toggle('filled', idx < this.game.plantFood));
+      }
 
       if (this.el['recipe-ingame-btn']) {
         this.el['recipe-ingame-btn'].classList.toggle('hidden', this.game.mode !== 'fusion' && this.game.mode !== 'hybrid' && this.game.mode !== 'bossrush' && this.game.mode !== 'sandbox');

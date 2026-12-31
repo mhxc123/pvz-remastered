@@ -7,7 +7,8 @@ window.PVZ = window.PVZ || {};
   class GameEngine {
     constructor(canvas, ui) {
       this.canvas = canvas;
-      this.ctx = canvas.getContext('2d');
+      // 不透明主画布启用 alpha:false，显著降低手机端/核显 GPU 合成开销
+      this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
       this.ui = ui;
       this.particles = new Particles();
 

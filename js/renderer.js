@@ -915,10 +915,18 @@ window.PVZ = window.PVZ || {};
 
       const isShovelTarget = !!(plant.game && plant.game.shovelActive && plant.game.hoverCell &&
         plant.game.hoverCell.row === plant.row && plant.game.hoverCell.col === plant.col);
-      if (isShovelTarget) ctx.filter = 'brightness(1.52) saturate(1.18)';
-      else if (plant.hitFlash > 0) ctx.filter = 'brightness(1.6)';
-      else if (plant.asleep) ctx.filter = 'brightness(0.75) saturate(0.7)';
-      else if (plant.blueFire) ctx.filter = 'hue-rotate(175deg) saturate(1.8) brightness(1.15)';
+      const allowFilter = !(window.PVZ.Perf && !window.PVZ.Perf.useCanvasFilter);
+      let appliedPlantFilter = false;
+      if (allowFilter) {
+        if (isShovelTarget) { ctx.filter = 'brightness(1.52) saturate(1.18)'; appliedPlantFilter = true; }
+        else if (plant.hitFlash > 0) { ctx.filter = 'brightness(1.6)'; appliedPlantFilter = true; }
+        else if (plant.asleep) { ctx.filter = 'brightness(0.75) saturate(0.7)'; appliedPlantFilter = true; }
+        else if (plant.blueFire) { ctx.filter = 'hue-rotate(175deg) saturate(1.8) brightness(1.15)'; appliedPlantFilter = true; }
+      } else if (plant.asleep) {
+        ctx.globalAlpha *= 0.76;
+      } else if (isShovelTarget || plant.hitFlash > 0) {
+        ctx.globalAlpha *= 0.82;
+      }
       if (plant.def.isArmor && plant.game) {
         // 南瓜头套在植物外围时：下沉贴地并仅在前层绘制下半笑脸护壳，让内部植物探出南瓜口清晰可见！
         const tile = plant.game.getTile(plant.row, plant.col);
@@ -934,7 +942,7 @@ window.PVZ = window.PVZ || {};
       } else {
         ctx.drawImage(sprite, -sz * 0.5, -sz, sz, sz);
       }
-      ctx.filter = 'none';
+      if (appliedPlantFilter) ctx.filter = 'none';
 
       // 原版 PvZ1 坚果/高坚果/南瓜头/护盾藤蔓 3 阶段破损裂纹与委屈泪滴贴花
       const isDegradeWall = plant.type === 'wallnut' || plant.type === 'tallnut' || plant.type === 'primal_wallnut' ||
@@ -2696,15 +2704,31 @@ window.PVZ = window.PVZ || {};
       return;
     }
 
+    const allowZFilter = !(window.PVZ.Perf && !window.PVZ.Perf.useCanvasFilter);
+    let appliedZFilter = false;
     if (zombie.charred) {
       ctx.globalAlpha = Math.max(0, zombie.charTimer / 0.85);
-      ctx.filter = 'brightness(0.12) contrast(1.8)';
+      if (allowZFilter) { ctx.filter = 'brightness(0.12) contrast(1.8)'; appliedZFilter = true; }
+      else ctx.globalAlpha *= 0.45;
     } else if (zombie.hypnotized) {
-      ctx.filter = 'hue-rotate(255deg) saturate(2.1) brightness(1.12)';
+      if (allowZFilter) { ctx.filter = 'hue-rotate(255deg) saturate(2.1) brightness(1.12)'; appliedZFilter = true; }
+      else {
+        ctx.fillStyle = 'rgba(218, 119, 242, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(0, 26 * depthScale, 26 * depthScale, 10 * depthScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (zombie.hitFlash > 0) {
-      ctx.filter = 'brightness(1.65)';
+      if (allowZFilter) { ctx.filter = 'brightness(1.65)'; appliedZFilter = true; }
+      else ctx.globalAlpha *= 0.78;
     } else if (zombie.freezeTimer > 0 || zombie.chillTimer > 0) {
-      ctx.filter = 'hue-rotate(155deg) saturate(1.45) brightness(1.12)';
+      if (allowZFilter) { ctx.filter = 'hue-rotate(155deg) saturate(1.45) brightness(1.12)'; appliedZFilter = true; }
+      else {
+        ctx.fillStyle = 'rgba(116, 192, 252, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(0, 28 * depthScale, 26 * depthScale, 10 * depthScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 舞王僵尸脚底炫彩迪斯科舞台灯光
@@ -2974,7 +2998,7 @@ window.PVZ = window.PVZ || {};
       this.drawZombieBody(ctx, zombie.type, time + zombie.animOffset, zombie);
       ctx.restore();
     }
-    ctx.filter = 'none';
+    if (appliedZFilter) ctx.filter = 'none';
 
     // 原版 PvZ1 寒冰菇脚底晶莹冰块封冻效果（多面切角冰晶 + 寒气反光，不遮挡僵尸表情！）
     if (zombie.freezeTimer > 0 && !zombie.charred) {

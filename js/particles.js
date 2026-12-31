@@ -27,7 +27,8 @@ window.PVZ = window.PVZ || {};
 
     initAmbient(scene) {
       this.ambient = [];
-      const count = scene.isNight ? 32 : 24;
+      const lite = !!(window.PVZ.Perf && window.PVZ.Perf.liteMode);
+      const count = lite ? 10 : (scene.isNight ? 32 : 24);
       for (let i = 0; i < count; i++) {
         this.ambient.push({
           x: Math.random() * 1450,
@@ -42,10 +43,13 @@ window.PVZ = window.PVZ || {};
     }
 
     spawnBurst(x, y, color, count = 12, opts = {}) {
-      // 60FPS 粒子硬上限保护，防止无尽/杂交高密度弹幕下掉帧
-      if (this.particles.length > 420) {
-        count = Math.min(count, 3);
-        if (this.particles.length > 460) this.particles.splice(0, this.particles.length - 420);
+      // 跨设备 60FPS 粒子硬上限保护：手机/轻量模式自动减半发射量并压低上限，绝不掉帧
+      const lite = !!(window.PVZ.Perf && window.PVZ.Perf.liteMode);
+      const maxP = lite ? 140 : 420;
+      if (lite) count = Math.max(2, Math.ceil(count * 0.45));
+      if (this.particles.length > maxP) {
+        count = Math.min(count, lite ? 1 : 3);
+        if (this.particles.length > maxP + 30) this.particles.splice(0, this.particles.length - maxP);
       }
       for (let i = 0; i < count; i++) {
         const angle = (opts.angleMin !== undefined)
@@ -71,7 +75,8 @@ window.PVZ = window.PVZ || {};
 
     // 弹跳翻转的物理部件（掉落的僵尸头、断臂、路障帽、铁桶、头盔、铁门）
     spawnDebris(x, y, groundY, kind) {
-      if (this.debris.length > 48) this.debris.shift();
+      const maxD = (window.PVZ.Perf && window.PVZ.Perf.liteMode) ? 18 : 48;
+      if (this.debris.length > maxD) this.debris.shift();
       this.debris.push({
         x,
         y,
@@ -88,6 +93,8 @@ window.PVZ = window.PVZ || {};
     }
 
     spawnBeam(x1, y1, x2, y2, color = '#74c0fc') {
+      const maxB = (window.PVZ.Perf && window.PVZ.Perf.liteMode) ? 14 : 36;
+      if (this.beams.length >= maxB) this.beams.shift();
       this.beams.push({ x1, y1, x2, y2, color, life: 0.38, maxLife: 0.38 });
     }
 
