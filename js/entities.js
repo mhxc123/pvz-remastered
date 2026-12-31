@@ -4041,12 +4041,12 @@ window.PVZ = window.PVZ || {};
         } else if (this.inWater) {
           stepMult = 0.88 + 0.24 * Math.pow(stepWave, 2);
         } else if (this.isBoss) {
-          stepMult = 0.84 + 0.32 * Math.pow(stepWave, 2);
-        } else if (isSprint) {
-          stepMult = 0.94 + 0.12 * Math.pow(stepWave, 2);
-        } else {
-          // 顺滑双脚交替迈步推进（与髋关节双腿摆动严格同步，消除顿挫滑步感）
           stepMult = 0.90 + 0.20 * Math.pow(stepWave, 2);
+        } else if (isSprint) {
+          stepMult = 0.96 + 0.08 * Math.pow(stepWave, 2);
+        } else {
+          // 沉稳流畅的贴地行走推进（无顿挫、无滑步）
+          stepMult = 0.94 + 0.12 * Math.pow(stepWave, 2);
         }
 
         this.x -= this.speed * slowFactor * stepMult * dt;
