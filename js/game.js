@@ -1878,11 +1878,11 @@ window.PVZ = window.PVZ || {};
         return true;
       }
 
-      // 冰车冰道阻挡（火爆辣椒除外，可随时种下融冰！）
-      if (this.isIceAt(row, col) && plantId !== 'jalapeno') return false;
+      // 冰车冰道阻挡（火爆辣椒/樱桃辣椒除外，可随时种下融冰！）
+      if (this.isIceAt(row, col) && plantId !== 'jalapeno' && plantId !== 'cherry_jalapeno') return false;
 
       // 屋顶瓦片种植规则：裸瓦片需先种【花盆】（瞬发解场植物在 Boss 战可应急直放）
-      const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'abyss_spikerock' || plantId === 'lava_spikerock';
+      const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'ice_spikerock' || plantId === 'flame_spikerock' || plantId === 'abyss_spikerock' || plantId === 'lava_spikerock';
       if (this.scene.isRoof) {
         if (def.aquatic || isGroundSpike) return false;
         if (def.isPot) return !tile.carrier && !tile.plant;
@@ -2019,8 +2019,10 @@ window.PVZ = window.PVZ || {};
         Audio.sfxError();
         const tileChk = this.getTile(row, col);
         const posChk = this.cellCenter(row, col);
-        const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'ice_spikerock' || plantId === 'flame_spikerock';
-        if (this.hasGraveAt(row, col) && plantId !== 'gravebuster') {
+        const isGroundSpike = plantId === 'spikeweed' || plantId === 'spikerock' || plantId === 'ice_spikerock' || plantId === 'flame_spikerock' || plantId === 'abyss_spikerock' || plantId === 'lava_spikerock';
+        if (this.isIceAt(row, col) && plantId !== 'jalapeno' && plantId !== 'cherry_jalapeno') {
+          this.particles.spawnPopup(posChk.x, posChk.y - 24, '🧊 冰道无法种植！可用火爆辣椒融化！', '#a5f3fc', 0.95);
+        } else if (this.hasGraveAt(row, col) && plantId !== 'gravebuster') {
           this.particles.spawnPopup(posChk.x, posChk.y - 24, '🪦 请先用墓碑吞噬者清除墓碑！', '#ced4da', 0.95);
         } else if (isGroundSpike && (this.scene.isRoof || this.scene.waterRows.includes(row))) {
           this.particles.spawnPopup(posChk.x, posChk.y - 24, '🚫 地刺只能种在泥土草坪上！', '#ff8787', 0.95);

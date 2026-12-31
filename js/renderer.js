@@ -100,7 +100,7 @@ window.PVZ = window.PVZ || {};
       ctx.restore();
     }
 
-    // 3) 冰车寒冰赛道（精准贴合行坐标）
+    // 3) 冰车寒冰赛道（原版圆角冰层 + 流动晶面反光 + 霜白边缘）
     if (game && game.iceTrails) {
       for (let r = 0; r < rows; r++) {
         const trail = game.iceTrails[r];
@@ -110,16 +110,22 @@ window.PVZ = window.PVZ || {};
           const w = m.xRight - xStart;
           if (w > 4) {
             ctx.save();
-            ctx.globalAlpha = Math.min(0.8, trail.timer / 2.0);
+            ctx.globalAlpha = Math.min(0.84, trail.timer / 2.0);
             const ig = ctx.createLinearGradient(0, m.yTop, 0, m.yBot);
-            ig.addColorStop(0, '#d0f8ff');
-            ig.addColorStop(0.5, '#74c0fc');
-            ig.addColorStop(1, '#a5f3fc');
+            ig.addColorStop(0, '#e0faff');
+            ig.addColorStop(0.45, '#74c0fc');
+            ig.addColorStop(1, '#bae6fd');
             ctx.fillStyle = ig;
-            ctx.fillRect(xStart, m.yTop + 5, w, m.cellH - 10);
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-            ctx.lineWidth = 2.5;
-            for (let ix = xStart + 18; ix < m.xRight - 10; ix += 46) {
+            roundedRect(ctx, xStart, m.yTop + 6, w, m.cellH - 12, 12);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            // 流动斜向冰面高光纹路
+            const shimmerShift = (time * 18) % 48;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+            ctx.lineWidth = 2.8;
+            for (let ix = xStart + 14 + shimmerShift; ix < m.xRight - 14; ix += 48) {
               ctx.beginPath();
               ctx.moveTo(ix, m.yTop + 12);
               ctx.lineTo(ix + 16, m.yBot - 14);

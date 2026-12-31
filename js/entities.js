@@ -2047,7 +2047,11 @@ window.PVZ = window.PVZ || {};
           this.armTimer -= dt;
           if (this.armTimer <= 0) {
             this.armed = true;
-            g.particles.spawnBurst(this.x, this.y + 12, isNuke ? ['#ff4d2e', '#ffe066'] : isSunMine ? ['#ffe066', '#fab005'] : ['#7a5230', '#b5895a'], 12);
+            // 原版 PvZ1 土豆雷破土弹起动画 + 泥土喷泉
+            this.scale = 0.48;
+            this.jumpHeight = 16;
+            window.PVZ.Audio.sfxPlant(false);
+            g.particles.spawnBurst(this.x, this.y + 12, isNuke ? ['#ff4d2e', '#ffe066'] : isSunMine ? ['#ffe066', '#fab005'] : ['#7a5230', '#b5895a', '#e3b886'], 16, { speedMax: 130, lift: 90 });
             g.particles.spawnPopup(this.x, this.y - 28, isNuke ? '☢️ 热核雷就绪!' : isPrimal ? '🪨 原始雷就绪!' : isSunMine ? '☀️ 阳光雷就绪!' : '就绪!', isNuke ? '#ff6b6b' : '#ffe066', 0.9);
           }
         } else {
@@ -2059,6 +2063,7 @@ window.PVZ = window.PVZ || {};
             if (isNuke) window.PVZ.Audio.sfxDoomNuke();
             else window.PVZ.Audio.sfxExplosion(isSunMine || isPrimal);
             g.shake(isNuke ? 0.55 : 0.34, isNuke ? 16 : 10);
+            if (g.triggerScreenFlash) g.triggerScreenFlash(isNuke ? '#ff4d2e' : '#ffd43b', isNuke ? 0.42 : 0.26, 0.30);
             g.particles.spawnCrater(this.x, this.y + 20, isNuke ? 54 : 38);
             g.particles.spawnRing(this.x, this.y, isNuke ? 245 : (isPrimal || isSunMine) ? 155 : 98, isNuke ? '#ff4d2e' : isSunMine ? '#ffe066' : '#ff922b', isNuke ? 16 : 10);
             g.particles.spawnBurst(this.x, this.y, ['#7a5230', '#ff6b6b', '#ffd43b', '#e3b886'], isNuke ? 64 : 32, {
@@ -2090,6 +2095,8 @@ window.PVZ = window.PVZ || {};
           this.chewTimer -= dt;
           if (this.chewTimer <= 0) {
             this.chewing = false;
+            this.recoil = 0.65;
+            g.particles.spawnBurst(this.x + 12, this.y - 16, ['#da77f2', '#e599f7', '#ffffff'], 8, { speedMax: 95, lift: 65 });
             g.particles.spawnPopup(this.x, this.y - 28, '消化完毕', '#da77f2', 0.85);
           }
         } else {
@@ -3944,14 +3951,18 @@ window.PVZ = window.PVZ || {};
         return;
       }
 
-      // 撑杆跳遇植物判定（高坚果直接拦停！）
+      // 撑杆跳遇植物判定（高坚果直接拦停 + 原版撞头眩晕星芒！）
       if (targetPlant && this.hasPole && !targetPlant.def.untargetable) {
         if (targetPlant.def.blocksVault) {
           this.hasPole = false;
           this.speed = this.def.walkSpeed || 20;
           this.x += 18;
+          this.hitRecoil = 0.85;
+          this.enragePause = 0.36;
           window.PVZ.Audio.sfxHit('bucket');
-          g.particles.spawnPopup(this.x, this.y - 58, '高坚果拦停!', '#ffe066', 1.15);
+          g.particles.spawnHitSparks(this.x - 10, this.y - 38, '#ffe066', 6);
+          g.particles.spawnBurst(this.x - 8, this.y - 32, ['#ffe066', '#ffd43b', '#ffffff'], 8, { speedMax: 110, lift: 65 });
+          g.particles.spawnPopup(this.x, this.y - 58, '💫 咚! 高坚果拦停!', '#ffe066', 1.15);
           return;
         }
         this.vaulting = true;
@@ -3988,9 +3999,11 @@ window.PVZ = window.PVZ || {};
           if (this.eatSoundTimer <= 0) {
             this.eatSoundTimer = this.enraged ? 0.34 : 0.55;
             window.PVZ.Audio.sfxChomp();
-            // 啃咬瞬间飞出碎叶渣粒，打击感拉满！
-            g.particles.spawnBurst(targetPlant.x + 8, targetPlant.y - 6, ['#8ce959', '#4fa828', '#d8ff85'], 4, {
-              speedMin: 35, speedMax: 105, lift: 55, sizeMin: 2.5, sizeMax: 5, shape: 'leaf', lifeMax: 0.45
+            // 啃咬瞬间按植物材质飞出碎叶或坚果碎屑，还原原版打击感！
+            const isNutShell = targetPlant.type === 'wallnut' || targetPlant.type === 'tallnut' || targetPlant.type === 'primal_wallnut' || targetPlant.type === 'pumpkin' || targetPlant.type === 'sun_pumpkin' || targetPlant.type === 'emperor_pumpkin';
+            const crumbColors = isNutShell ? ['#d99b52', '#a66d2e', '#ffe066'] : ['#8ce959', '#4fa828', '#d8ff85'];
+            g.particles.spawnBurst(targetPlant.x + 8, targetPlant.y - 6, crumbColors, 4, {
+              speedMin: 35, speedMax: 105, lift: 55, sizeMin: 2.5, sizeMax: 5, shape: isNutShell ? 'rect' : 'leaf', lifeMax: 0.45
             });
           }
         }
