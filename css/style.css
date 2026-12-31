@@ -2089,3 +2089,20 @@ html, body {
   background: rgba(92, 56, 24, 0.18);
   color: #2b1808;
 }
+
+/* 原版 PvZ1 传送带滚轮胶带流动质感 */
+#conveyor-track {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0.06) 0px,
+    rgba(255, 255, 255, 0.06) 10px,
+    rgba(0, 0, 0, 0.14) 10px,
+    rgba(0, 0, 0, 0.14) 20px
+  );
+  background-size: 36px 36px;
+  animation: conveyorScroll 1.6s linear infinite;
+}
+@keyframes conveyorScroll {
+  from { background-position: 36px 0; }
+  to { background-position: 0 0; }
+}

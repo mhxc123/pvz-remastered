@@ -3975,7 +3975,8 @@ window.PVZ = window.PVZ || {};
     ctx.save();
     ctx.translate(sun.x, sun.y);
     const pulse = 1 + Math.sin(time * 5 + sun.phase) * 0.05;
-    const sc = (sun.small ? 0.76 : 0.96) * pulse;
+    const collectShrink = sun.collecting ? Math.max(0.55, Math.min(1, Math.hypot(sun.x - 48, sun.y - 44) / 140)) : 1;
+    const sc = (sun.small ? 0.76 : 0.96) * pulse * collectShrink;
     ctx.scale(sc, sc);
     // 原版 PvZ1 阳光即将消失前闪烁提示
     const fadeAlpha = Math.min(1, sun.life / 1.4);

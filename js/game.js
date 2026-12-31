@@ -2570,8 +2570,11 @@ window.PVZ = window.PVZ || {};
         if (s.collecting) {
           const tx = 48;
           const ty = 44;
-          s.x += (tx - s.x) * Math.min(1, dt * 11);
-          s.y += (ty - s.y) * Math.min(1, dt * 11);
+          s.x += (tx - s.x) * Math.min(1, dt * 11.5);
+          s.y += (ty - s.y) * Math.min(1, dt * 11.5);
+          if (Math.random() < dt * 22) {
+            this.particles.spawnBurst(s.x, s.y, ['#fff9db', '#ffe066'], 1, { speedMax: 35, gravity: 10, sizeMin: 2, sizeMax: 4, lifeMax: 0.28 });
+          }
           if (Math.hypot(s.x - tx, s.y - ty) < 18) {
             this.sun += s.amount;
             this.particles.spawnPopup(84, 62, `+${s.amount}`, '#ffe066', 0.8);

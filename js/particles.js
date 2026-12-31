@@ -42,6 +42,11 @@ window.PVZ = window.PVZ || {};
     }
 
     spawnBurst(x, y, color, count = 12, opts = {}) {
+      // 60FPS 粒子硬上限保护，防止无尽/杂交高密度弹幕下掉帧
+      if (this.particles.length > 420) {
+        count = Math.min(count, 3);
+        if (this.particles.length > 460) this.particles.splice(0, this.particles.length - 420);
+      }
       for (let i = 0; i < count; i++) {
         const angle = (opts.angleMin !== undefined)
           ? opts.angleMin + Math.random() * (opts.angleMax - opts.angleMin)
@@ -66,6 +71,7 @@ window.PVZ = window.PVZ || {};
 
     // 弹跳翻转的物理部件（掉落的僵尸头、断臂、路障帽、铁桶、头盔、铁门）
     spawnDebris(x, y, groundY, kind) {
+      if (this.debris.length > 48) this.debris.shift();
       this.debris.push({
         x,
         y,
