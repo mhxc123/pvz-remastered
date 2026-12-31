@@ -1047,7 +1047,7 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v57';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v58';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {

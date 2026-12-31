@@ -691,6 +691,45 @@ window.PVZ = window.PVZ || {};
     ctx.save();
     ctx.translate(x, y);
 
+    // 月光花 3×3 暗影领域地面光环 + 暗影家族赋能态紫色月辉光环！
+    if (plant.type === 'moonflower' && plant.game && plant.game.scene) {
+      const cw = plant.game.scene.cellW || 86;
+      const ch = plant.game.scene.cellH || 96;
+      const pulse = 0.88 + Math.sin(time * 2.8 + plant.animOffset) * 0.12;
+      ctx.save();
+      const fieldGrad = ctx.createRadialGradient(0, 8, 12, 0, 8, cw * 1.65);
+      fieldGrad.addColorStop(0, `rgba(147, 51, 234, ${0.22 * pulse})`);
+      fieldGrad.addColorStop(0.65, `rgba(99, 102, 241, ${0.14 * pulse})`);
+      fieldGrad.addColorStop(1, 'rgba(79, 70, 229, 0)');
+      ctx.fillStyle = fieldGrad;
+      ctx.beginPath();
+      ctx.roundRect(-cw * 1.48, -ch * 1.45 + 10, cw * 2.96, ch * 2.9, 18);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.34 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (plant.isShadowPowered && plant.isShadowPowered()) {
+      const spPulse = 0.8 + Math.sin(time * 5.2 + plant.animOffset) * 0.2;
+      ctx.save();
+      const spGlow = ctx.createRadialGradient(0, 6, 6, 0, 6, 46 * depthScale);
+      spGlow.addColorStop(0, `rgba(168, 85, 247, ${0.42 * spPulse})`);
+      spGlow.addColorStop(0.7, `rgba(91, 33, 182, ${0.22 * spPulse})`);
+      spGlow.addColorStop(1, 'rgba(76, 29, 149, 0)');
+      ctx.fillStyle = spGlow;
+      ctx.beginPath();
+      ctx.arc(0, 6, 46 * depthScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(216, 180, 254, ${0.72 * spPulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 26 * depthScale, 32 * depthScale, 11 * depthScale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (plant.pfTimer > 0) {
       const glow = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
       glow.addColorStop(0, 'rgba(170, 255, 110, 0.72)');

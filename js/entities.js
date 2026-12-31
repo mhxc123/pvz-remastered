@@ -109,16 +109,25 @@ window.PVZ = window.PVZ || {};
         this.triggerHypnoDoomBlast(1);
         return;
       }
-      // 毒影菇：被僵尸啃食瞬间引爆 3×3 永久穿甲剧毒！
+      // 毒影菇：普通形态被啃食永久穿甲剧毒单目标；月光花 3×3 暗影赋能态引爆 3×3 剧毒瘟疫！
       if (this.def.isPoisonShroom && attacker && !attacker.hypnotized) {
         this.dead = true;
+        const powered = this.isShadowPowered();
         window.PVZ.Audio.sfxFume();
-        g.particles.spawnRing(this.x, this.y, 160, '#9c36b5', 10);
-        g.particles.spawnBurst(this.x, this.y, ['#ae3ec9', '#da77f2', '#5f3dc4'], 26, { speedMax: 220 });
-        g.particles.spawnPopup(this.x, this.y - 42, '☠️ 穿甲剧毒扩散 3×3!', '#da77f2', 1.25);
-        for (const z of g.zombies) {
-          if (!z.dead && !z.charred && !z.hypnotized && !z.def.isVehicle && Math.abs(z.row - this.row) <= 1 && Math.abs(z.x - this.x) < 165) {
-            z.poisonTimer = Math.max(z.poisonTimer || 0, 22);
+        g.particles.spawnRing(this.x, this.y, powered ? 175 : 70, '#9c36b5', powered ? 11 : 6);
+        g.particles.spawnBurst(this.x, this.y, ['#ae3ec9', '#da77f2', '#5f3dc4'], powered ? 30 : 14, { speedMax: powered ? 240 : 140 });
+        if (powered) {
+          g.particles.spawnPopup(this.x, this.y - 44, '🌙 暗影赋能·3×3剧毒瘟疫!', '#da77f2', 1.3);
+          for (const z of g.zombies) {
+            if (!z.dead && !z.charred && !z.hypnotized && !z.def.isVehicle && Math.abs(z.row - this.row) <= 1 && Math.abs(z.x - this.x) < 170) {
+              z.poisonTimer = Math.max(z.poisonTimer || 0, 28);
+              z.takeDamage(120, { bypassShield: true });
+            }
+          }
+        } else {
+          g.particles.spawnPopup(this.x, this.y - 38, '☠️ 穿甲剧毒!', '#da77f2', 1.1);
+          if (!attacker.dead && !attacker.def.isVehicle) {
+            attacker.poisonTimer = Math.max(attacker.poisonTimer || 0, 22);
           }
         }
         return;
@@ -1503,7 +1512,15 @@ window.PVZ = window.PVZ || {};
         if (this.sunTimer >= this.def.sunInterval) {
           this.sunTimer = 0;
           const count = this.def.sunCount || 1;
-          const amt = this.type === 'sunshroom' ? (this.grown ? 25 : 15) : this.def.sunAmount;
+          let amt = this.type === 'sunshroom' ? (this.grown ? 25 : 15) : this.def.sunAmount;
+          // 月光花暗影联动：周围 3×3 每多 1 株暗影家族植物，产光 +10☀️（最高 55☀️，还原 PvZ2 月光花联动！）
+          if (this.type === 'moonflower') {
+            const adjShadow = Math.min(3, this.getAdjacentShadowCount());
+            amt = this.def.sunAmount + adjShadow * 10;
+            if (adjShadow > 0) {
+              g.particles.spawnPopup(this.x, this.y - 34, `🌙 暗影共鸣 +${amt}☀️`, '#da77f2', 0.95);
+            }
+          }
           for (let i = 0; i < count; i++) {
             g.spawnSun(this.x + (i - (count - 1) * 0.5) * 20, this.y - 14, amt, true, amt < 25);
           }
@@ -2180,6 +2197,22 @@ window.PVZ = window.PVZ || {};
         const wantTall = hasBalloon ? 1 : 0;
         this.cactusTall += (wantTall - this.cactusTall) * Math.min(1, dt * 8);
       }
+      // 暗影豌豆（月光花 3×3 暗影赋能态）：贴脸僵尸直接拖入暗影传送门秒杀！（还原 PvZ2 招牌技能，冷却 14 秒）
+      if (this.type === 'shadow_peashooter') {
+        if (this._shadowDragCd > 0) this._shadowDragCd -= dt;
+        if (this.isShadowPowered() && (this._shadowDragCd || 0) <= 0) {
+          const victim = g.zombies.find((z) => !z.dead && !z.charred && !z.hypnotized && !z.isBoss && !z.def.isVehicle && z.row === this.row && Math.abs(z.x - this.x) < 38);
+          if (victim) {
+            this._shadowDragCd = 14;
+            victim.takeDamage(9999, { bypassShield: true });
+            g.particles.spawnRing(victim.x, victim.y + 18, 68, '#7950f2', 9);
+            g.particles.spawnBurst(victim.x, victim.y, ['#5f3dc4', '#ae3ec9', '#da77f2'], 22, { speedMax: 160 });
+            g.particles.spawnPopup(victim.x, victim.y - 36, '🕳️ 暗影吞噬!', '#da77f2', 1.25);
+            window.PVZ.Audio.sfxFume();
+          }
+        }
+      }
+
       if (this.def.fireRate) {
         if (this.burstRemaining > 0) {
           this.burstDelay -= dt;
@@ -2190,7 +2223,9 @@ window.PVZ = window.PVZ || {};
           }
         }
 
-        this.fireTimer += dt;
+        // 月光花 3×3 暗影光环为周围友军提供 +20% 攻速加成！
+        const moonBoost = this.hasMoonflowerAura() ? 1.2 : 1.0;
+        this.fireTimer += dt * moonBoost;
         if (this.fireTimer >= this.def.fireRate) {
           if (this.hasTarget()) {
             this.fireTimer = 0;
@@ -2204,6 +2239,39 @@ window.PVZ = window.PVZ || {};
       }
     }
 
+    isShadowPlant() {
+      return this.type === 'moonflower' || this.type === 'dusk_lobber' || this.type === 'shadow_peashooter' || this.type === 'shadow_shroom' || this.type === 'shadow_gatling';
+    }
+
+    getAdjacentShadowCount() {
+      const g = this.game;
+      if (!g || !g.plants) return 0;
+      let cnt = 0;
+      for (const p of g.plants) {
+        if (p !== this && !p.dead && p.isShadowPlant() && Math.abs(p.row - this.row) <= 1 && Math.abs(p.col - this.col) <= 1) {
+          cnt++;
+        }
+      }
+      return cnt;
+    }
+
+    hasMoonflowerAura() {
+      const g = this.game;
+      if (!g || !g.plants) return false;
+      for (const p of g.plants) {
+        if (!p.dead && p.type === 'moonflower' && Math.abs(p.row - this.row) <= 1 && Math.abs(p.col - this.col) <= 1) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    isShadowPowered() {
+      if (!this.isShadowPlant()) return false;
+      if (this.type === 'moonflower') return this.getAdjacentShadowCount() >= 1;
+      return this.hasMoonflowerAura();
+    }
+
     hasTarget() {
       const g = this.game;
       // 僵王博士 Boss 战：投手持续轰炸僵王；究极冰火机甲 Boss 战全图 100 株植物皆可集火轰击！
@@ -2213,8 +2281,13 @@ window.PVZ = window.PVZ || {};
         if (g.zomboss.headDown && Math.abs(g.zomboss.targetRow - this.row) <= 1) return true;
       }
       // 香蒲 / 追踪 / 闪电 / 陨石 / 创世 / 蓝莓 / 泰坦 / 量子黑洞 / 旋转芜菁 / 催眠花椰菜 / 光棱日曜炮 / 万象光棱神：全屏/多路锁敌（严格等待僵尸踏入草坪后才开火！）
-      if (this.def.isHoming || this.def.isMeteorFlower || this.def.isGenesisGod || this.def.chainCount || this.def.isBlueberry || this.def.isZeusBerry || this.def.isQuantumBlackhole || this.def.isTitanCannon || this.def.isRotobaga || this.def.isAppleMortar || this.def.isDuskLobber || this.def.isMeteorMortar || this.def.isCaulipower || this.def.isPrismSun || this.def.isVoidRice || this.def.isOmniverseGod) {
+      if (this.def.isHoming || this.def.isMeteorFlower || this.def.isGenesisGod || this.def.chainCount || this.def.isBlueberry || this.def.isZeusBerry || this.def.isQuantumBlackhole || this.def.isTitanCannon || this.def.isRotobaga || this.def.isAppleMortar || this.def.isMeteorMortar || this.def.isCaulipower || this.def.isPrismSun || this.def.isVoidRice || this.def.isOmniverseGod) {
         return g.zombies.some((z) => g.isZombieOnLawn(z) && !z.hypnotized && z.digState !== 'tunnel');
+      }
+      if (this.def.isDuskLobber) {
+        // 幽暮投手：未赋能仅锁本行；月光花 3×3 暗影赋能态解锁三路高抛！
+        const rowSpan = this.isShadowPowered() ? 1 : 0;
+        return g.zombies.some((z) => g.isZombieOnLawn(z) && !z.hypnotized && z.digState !== 'tunnel' && Math.abs(z.row - this.row) <= rowSpan && z.x >= this.x - 20);
       }
       if (this.def.isPokra) {
         return g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.row === this.row && z.x >= this.x - 16 && z.x <= this.x + g.scene.cellW * (this.def.isCrimsonPokra ? 2.65 : 2.35));
@@ -2663,13 +2736,19 @@ window.PVZ = window.PVZ || {};
         return;
       }
       if (this.def.isAppleMortar || this.def.isDuskLobber || this.def.isMeteorMortar) {
-        const lanes = [this.row - 1, this.row, this.row + 1].filter((r) => r >= 0 && r < g.scene.rows);
+        const isDusk = !!this.def.isDuskLobber;
+        const duskPowered = isDusk && this.isShadowPowered();
+        // 幽暮投手：常态单路投掷；月光花 3×3 暗影赋能后解锁三路高抛 + 35% 暗影增伤！
+        const lanes = (isDusk && !duskPowered)
+          ? [this.row]
+          : [this.row - 1, this.row, this.row + 1].filter((r) => r >= 0 && r < g.scene.rows);
         const kind = this.def.isMeteorMortar ? 'molten_butter' : this.def.isAppleMortar ? 'butter' : 'melon';
+        const dmgMult = duskPowered ? 1.35 : 1.0;
         lanes.forEach((lane) => {
           const target = g.findClosestZombieInRow(lane, this.x - 20, 1280);
           if (!target && !(g.zomboss && !g.zomboss.dead)) return;
           const tx = target ? Math.max(this.x + 35, target.x - target.speed * 0.36) : (g.zomboss.x - 45);
-          g.spawnLobProjectile(this.x - 4, this.y - 24, tx, lane, kind, this.def.damage, this.def.splashDamage || 24, false, !!this.def.isAppleMortar);
+          g.spawnLobProjectile(this.x - 4, this.y - 24, tx, lane, kind, Math.round(this.def.damage * dmgMult), Math.round((this.def.splashDamage || 24) * dmgMult), false, !!this.def.isAppleMortar);
         });
         window.PVZ.Audio.sfxMelonLob();
         return;
@@ -2705,15 +2784,17 @@ window.PVZ = window.PVZ || {};
       }
       if (this.def.isIceCactus || this.def.isShadowGatling) {
         const isIce = !!this.def.isIceCactus;
-        g.particles.spawnBeam(this.x + 18, this.y - 16, 1260, this.y - 16, isIce ? '#74c0fc' : '#ae3ec9');
+        const shadowBoost = (!isIce && this.isShadowPowered()) ? 1.4 : 1.0;
+        const dmg = Math.round(this.def.damage * shadowBoost);
+        g.particles.spawnBeam(this.x + 18, this.y - 16, 1260, this.y - 16, isIce ? '#74c0fc' : (shadowBoost > 1 ? '#da77f2' : '#ae3ec9'));
         for (const z of g.zombies) {
           if (!z.dead && !z.charred && !z.hypnotized && z.row === this.row && z.x >= this.x - 10) {
             if (isIce && z.hasBalloon && z.type !== 'cattail_balloon') z.popBalloon();
-            z.takeDamage(this.def.damage, { bypassShield: true, chill: true });
+            z.takeDamage(dmg, { bypassShield: true, chill: isIce || shadowBoost > 1 });
           }
         }
         if (g.zomboss && !g.zomboss.dead && (g.zomboss.isHybrid || (g.zomboss.headDown && Math.abs(g.zomboss.targetRow - this.row) <= 1))) {
-          g.zomboss.takeDamage(this.def.damage * 1.15);
+          g.zomboss.takeDamage(dmg * 1.15);
         }
         window.PVZ.Audio.sfxShoot(isIce ? 'ice' : 'spore');
         return;
@@ -2805,11 +2886,18 @@ window.PVZ = window.PVZ || {};
       }
       if (this.type === 'shadow_peashooter' || this.type === 'omega_laser_pea') {
         const isOmega = this.type === 'omega_laser_pea';
+        // 暗影豌豆：未赋能射出单体暗影豌豆；月光花 3×3 暗影赋能态觉醒整行穿透减速暗影射线（+35% 伤害）！
+        if (!isOmega && !this.isShadowPowered()) {
+          g.spawnProjectile(this.x + 22, this.y - 16, this.row, 'spore', this.def.damage);
+          window.PVZ.Audio.sfxShoot('spore');
+          return;
+        }
+        const beamDmg = isOmega ? this.def.damage : Math.round(this.def.damage * 1.35);
         window.PVZ.Audio.sfxShoot('ice');
         g.particles.spawnBeam(this.x + 18, this.y - 16, 1260, this.y - 16, isOmega ? '#ffd43b' : '#9c36b5');
         for (const z of g.zombies) {
           if (!z.dead && !z.charred && !z.hypnotized && z.row === this.row && z.x >= this.x - 10) {
-            z.takeDamage(this.def.damage, { bypassShield: true, chill: !isOmega });
+            z.takeDamage(beamDmg, { bypassShield: true, chill: !isOmega });
             // 定身抗性保护：避免单株对巨人无限罚站（Boss 仅短晕 0.35s，同目标 4 秒内不重复定身）
             if (isOmega && !z.def.isVehicle && (z.stunImmuneTimer || 0) <= 0) {
               z.butterTimer = Math.max(z.butterTimer || 0, z.isBoss ? 0.35 : 0.85);
