@@ -1592,9 +1592,9 @@ window.PVZ = window.PVZ || {};
         const nr = dancer.row + off.dr;
         const nx = Math.max(this.scene.gridLeft + 40, Math.min(1220, dancer.x + off.dx));
         if (nr >= 0 && nr < this.scene.rows && !this.scene.waterRows.includes(nr)) {
-          const b = new Zombie('backup', nr, nx, this);
+          const b = new Zombie('backup', nr, nx, this, { risingFromGrave: true });
           this.zombies.push(b);
-          this.particles.spawnBurst(nx, b.y + 15, ['#ae3ec9', '#ffd43b', '#6e472b'], 12);
+          this.particles.spawnBurst(nx, b.y + 18, ['#ae3ec9', '#ffd43b', '#6e472b', '#5c3c22'], 16, { speedMax: 110, lift: 85 });
         }
       }
     }

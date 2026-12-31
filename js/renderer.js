@@ -2821,7 +2821,7 @@ window.PVZ = window.PVZ || {};
         ctx.scale(1 / squash, squash);
         ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
       }
-      // 1.5) 蹦极僵尸：空降晃动或被保护伞弹飞旋转
+      // 1.5) 蹦极僵尸：空降晃动、抓走植物升空（手上清晰抱着被偷植物！）或被保护伞弹飞旋转
       else if (zombie.type === 'bungee') {
         if (zombie.bungeeState === 'warning') {
           // 预警期还在高空，不绘制本体
@@ -2830,6 +2830,12 @@ window.PVZ = window.PVZ || {};
           ctx.translate(0, -sz * 0.5);
           ctx.rotate(spin);
           ctx.drawImage(zSprite, -sz * 0.5, -sz * 0.5, sz, sz);
+          if (zombie.stolenPlantType && (zombie.bungeeState === 'hold' || zombie.bungeeState === 'ascend')) {
+            const pSp = window.PVZ.WorldArt.getSprite(`plant_${zombie.stolenPlantType}`);
+            if (pSp) {
+              ctx.drawImage(pSp, -28, 12, 56, 56);
+            }
+          }
         }
       }
       // 2) 泳池游泳/鸭子圈僵尸：真实水面涉水裁切（隐藏腿脚在水下 + 水线白沫环 + 浮沉摇摆）
@@ -2915,7 +2921,8 @@ window.PVZ = window.PVZ || {};
           ? 0
           : stepSin * (isSprint ? 0.03 : isGiant ? 0.014 : 0.018);
 
-        ctx.translate(-biteWave * 7.5 + recoil * 3.0, -strideLift);
+        const rageTremble = (zombie.enragePause || 0) > 0 ? Math.sin(time * 68) * 3.4 : 0;
+        ctx.translate(-biteWave * 7.5 + recoil * 3.0 + rageTremble, -strideLift);
         ctx.rotate(fallRot + vaultRot + roofSlopeTilt + baseLean + recoil * 0.10);
         if (bodySkew !== 0) ctx.transform(1, 0, bodySkew, 1, 0, 0);
         ctx.scale(sx, sy);
@@ -4496,6 +4503,32 @@ window.PVZ = window.PVZ || {};
         ctx.lineTo(-34, -158);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // 原版 PvZ1 僵王博士战败举小白旗投降彩蛋！
+    if (boss.state === 'dying') {
+      ctx.save();
+      const wave = Math.sin(time * 14) * 0.24;
+      ctx.translate(-34, -372);
+      ctx.rotate(-0.18 + wave);
+      ctx.strokeStyle = '#e9ecef';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -64);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#adb5bd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -64);
+      ctx.quadraticCurveTo(22, -68 + Math.sin(time * 18) * 5, 44, -58);
+      ctx.lineTo(44, -34);
+      ctx.quadraticCurveTo(22, -40 + Math.sin(time * 18) * 5, 0, -36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
