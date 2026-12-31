@@ -117,6 +117,7 @@ window.PVZ = window.PVZ || {};
         clearedLevels: [],
         bestEndlessWave: 0,
         unlockAll: true,
+        infiniteCoins: false,
         coins: 150, // 初始赠送 150 金币鼓励探索戴夫商店与禅境花园
         totalKills: 0,
         achievements: [],

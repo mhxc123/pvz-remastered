@@ -1061,6 +1061,31 @@ html, body {
   border-color: #450f06;
   color: #fff0eb;
 }
+.grave-mini-btn.inf-coin-mini.active {
+  background: linear-gradient(180deg, #f5b93b 0%, #b8730b 100%);
+  border-color: #543102;
+  color: #fffbe6;
+  box-shadow: 0 0 12px rgba(255, 212, 59, 0.45);
+}
+.shop-inf-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 2px solid #5c3a14;
+  background: #4a3520;
+  color: #f6ead0;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+.shop-inf-btn:hover { filter: brightness(1.15); }
+.shop-inf-btn.active {
+  background: linear-gradient(180deg, #ffd43b 0%, #e67700 100%);
+  border-color: #663300;
+  color: #2b1502;
+  box-shadow: 0 0 10px rgba(255, 212, 59, 0.55);
+}
 .grave-mini-btn:hover { filter: brightness(1.16); transform: translateY(-1px); }
 
 /* ==================== 羊皮纸弹窗体系 ==================== */

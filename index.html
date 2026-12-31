@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>花园防线：重制版 | Garden Defense Remastered</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%234fa828'/%3E%3Ccircle cx='32' cy='32' r='18' fill='%23ffd43b'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%237a4104'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=60">
+  <link rel="stylesheet" href="css/style.css?v=61">
 </head>
 <body>
   <div id="app">
@@ -235,10 +235,13 @@
                   <button id="btn-achievements" class="grave-mini-btn ach-mini">🏆 成就馆</button>
                   <button id="btn-shop" class="grave-mini-btn gold-mini">🛒 戴夫商店</button>
                 </div>
-                <div class="grave-row grave-row-3">
+                <div class="grave-row">
                   <button id="btn-almanac" class="grave-mini-btn">📖 郊游图鉴</button>
-                  <button id="btn-unlock-all" class="grave-mini-btn">🔓 全解锁: 开</button>
                   <button id="btn-audio-title" class="grave-mini-btn">🔊 音效: 开</button>
+                </div>
+                <div class="grave-row">
+                  <button id="btn-unlock-all" class="grave-mini-btn">🔓 全解锁: 开</button>
+                  <button id="btn-inf-coins" class="grave-mini-btn inf-coin-mini">💰 无限金币: 关</button>
                 </div>
               </div>
             </div>
@@ -354,7 +357,10 @@
           <div class="parchment-modal wide shop-modal">
             <div class="modal-header">
               <h2>🛒 疯狂戴夫的后备箱商店</h2>
-              <div class="shop-coin-badge">🪙 拥有金币：<strong id="shop-coins">0</strong></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:10px;">
+                <button id="btn-shop-inf-coins" class="shop-inf-btn">💰 无限金币: 关</button>
+                <div class="shop-coin-badge">🪙 拥有金币：<strong id="shop-coins">0</strong></div>
+              </div>
               <button class="close-modal-btn" data-close="shop-modal">✕</button>
             </div>
             <div class="dave-banner">
@@ -493,18 +499,18 @@
   </div>
 
   <!-- 经典顺序脚本加载，兼顾 file:// 双击与本地 HTTP 服务 -->
-  <script src="js/config.js?v=60"></script>
-  <script src="js/fusion.js?v=60"></script>
-  <script src="js/audio.js?v=60"></script>
-  <script src="js/particles.js?v=60"></script>
-  <script src="js/art_world.js?v=60"></script>
-  <script src="js/achievements.js?v=60"></script>
-  <script src="js/zombie_rig.js?v=60"></script>
-  <script src="js/renderer.js?v=60"></script>
-  <script src="js/entities.js?v=60"></script>
-  <script src="js/zen_garden.js?v=60"></script>
-  <script src="js/game.js?v=60"></script>
-  <script src="js/ui.js?v=60"></script>
-  <script src="js/main.js?v=60"></script>
+  <script src="js/config.js?v=61"></script>
+  <script src="js/fusion.js?v=61"></script>
+  <script src="js/audio.js?v=61"></script>
+  <script src="js/particles.js?v=61"></script>
+  <script src="js/art_world.js?v=61"></script>
+  <script src="js/achievements.js?v=61"></script>
+  <script src="js/zombie_rig.js?v=61"></script>
+  <script src="js/renderer.js?v=61"></script>
+  <script src="js/entities.js?v=61"></script>
+  <script src="js/zen_garden.js?v=61"></script>
+  <script src="js/game.js?v=61"></script>
+  <script src="js/ui.js?v=61"></script>
+  <script src="js/main.js?v=61"></script>
 </body>
 </html>

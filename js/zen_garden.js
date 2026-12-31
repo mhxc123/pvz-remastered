@@ -152,7 +152,7 @@ window.PVZ = window.PVZ || {};
       const coinEl = document.getElementById('zen-coins');
       const fertEl = document.getElementById('zen-fert-count');
       const capEl = document.getElementById('zen-cap-count');
-      if (coinEl) coinEl.textContent = s.coins;
+      if (coinEl) coinEl.textContent = s.infiniteCoins ? '∞' : s.coins;
       if (fertEl) fertEl.textContent = zg.fertilizer;
       if (capEl) capEl.textContent = `${zg.plants.length} / ${MAX_POTS}`;
 
@@ -164,11 +164,12 @@ window.PVZ = window.PVZ || {};
     buyMysterySeed() {
       const s = this.game.save;
       const zg = s.zenGarden;
-      if (s.coins < 120 || zg.plants.length >= MAX_POTS) {
+      const isInf = !!s.infiniteCoins;
+      if ((!isInf && s.coins < 120) || zg.plants.length >= MAX_POTS) {
         window.PVZ.Audio.sfxError();
         return;
       }
-      s.coins -= 120;
+      if (!isInf) s.coins -= 120;
       const order = window.PVZ.Config.PLANT_ORDER;
       const pid = order[Math.floor(Math.random() * order.length)];
       zg.plants.push(this.createSeedling(pid));
@@ -184,11 +185,12 @@ window.PVZ = window.PVZ || {};
 
     buyFertilizer() {
       const s = this.game.save;
-      if (s.coins < 100) {
+      const isInf = !!s.infiniteCoins;
+      if (!isInf && s.coins < 100) {
         window.PVZ.Audio.sfxError();
         return;
       }
-      s.coins -= 100;
+      if (!isInf) s.coins -= 100;
       s.zenGarden.fertilizer += 3;
       this.game.persistSave();
       window.PVZ.Audio.sfxShopBuy();

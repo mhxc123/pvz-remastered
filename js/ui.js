@@ -154,7 +154,7 @@ window.PVZ = window.PVZ || {};
         'chooser-title-main', 'cf-tab-all',
         'recipe-search-input', 'rf-tab-deck', 'almanac-search-input',
         'stat-adventure', 'stat-endless', 'stat-plants', 'stat-coins',
-        'btn-adventure', 'btn-bmod', 'btn-endless', 'btn-conveyor', 'btn-bowling', 'btn-vasebreaker', 'btn-izombie', 'btn-whack', 'btn-zen', 'btn-achievements', 'btn-shop', 'btn-almanac', 'btn-unlock-all', 'btn-audio-title',
+        'btn-adventure', 'btn-bmod', 'btn-endless', 'btn-conveyor', 'btn-bowling', 'btn-vasebreaker', 'btn-izombie', 'btn-whack', 'btn-zen', 'btn-achievements', 'btn-shop', 'btn-almanac', 'btn-unlock-all', 'btn-inf-coins', 'btn-shop-inf-coins', 'btn-audio-title',
         'bmod-modal', 'bmod-content', 'bmod-open-recipes-btn', 'recipe-modal', 'recipe-grid',
         'level-select-modal', 'level-grid', 'endless-modal', 'start-endless-btn',
         'shop-modal', 'shop-coins', 'shop-grid',
@@ -285,6 +285,21 @@ window.PVZ = window.PVZ || {};
         this.game.persistSave();
         this.refreshTitleStats();
       });
+
+      const toggleInfCoins = () => {
+        Audio.ensureContext();
+        this.game.save.infiniteCoins = !this.game.save.infiniteCoins;
+        this.game.persistSave();
+        if (this.game.save.infiniteCoins) Audio.sfxCoin(true);
+        this.refreshTitleStats();
+        if (!this.el['shop-modal'].classList.contains('hidden')) this.renderShop();
+        if (this.game.state === 'playing' || this.game.state === 'paused') this.updateHUD();
+        if (window.PVZ.ZenGarden && !document.getElementById('zen-modal').classList.contains('hidden')) {
+          window.PVZ.ZenGarden.syncUI();
+        }
+      };
+      if (this.el['btn-inf-coins']) this.el['btn-inf-coins'].addEventListener('click', toggleInfCoins);
+      if (this.el['btn-shop-inf-coins']) this.el['btn-shop-inf-coins'].addEventListener('click', toggleInfCoins);
 
       this.el['btn-audio-title'].addEventListener('click', () => {
         this.syncAudioButtons(Audio.toggleMute());
@@ -629,8 +644,16 @@ window.PVZ = window.PVZ || {};
       this.el['stat-adventure'].textContent = `${s.clearedLevels.length} / ${Config.LEVELS.length}`;
       this.el['stat-endless'].textContent = `${s.bestEndlessWave} 旗`;
       this.el['stat-plants'].textContent = `${unlockedCount} / ${Config.PLANT_ORDER.length}`;
-      this.el['stat-coins'].textContent = s.coins;
+      this.el['stat-coins'].textContent = s.infiniteCoins ? '∞' : s.coins;
       this.el['btn-unlock-all'].textContent = s.unlockAll ? '🔓 全解锁: 开' : '🔒 渐进解锁中';
+      if (this.el['btn-inf-coins']) {
+        this.el['btn-inf-coins'].textContent = s.infiniteCoins ? '💰 无限金币: 开' : '💰 无限金币: 关';
+        this.el['btn-inf-coins'].classList.toggle('active', !!s.infiniteCoins);
+      }
+      if (this.el['btn-shop-inf-coins']) {
+        this.el['btn-shop-inf-coins'].textContent = s.infiniteCoins ? '💰 无限金币: 开' : '💰 无限金币: 关';
+        this.el['btn-shop-inf-coins'].classList.toggle('active', !!s.infiniteCoins);
+      }
     }
 
     // ==================== 戴夫商店 ====================
@@ -641,7 +664,12 @@ window.PVZ = window.PVZ || {};
 
     renderShop() {
       const s = this.game.save;
-      this.el['shop-coins'].textContent = s.coins;
+      const isInf = !!s.infiniteCoins;
+      this.el['shop-coins'].textContent = isInf ? '∞' : s.coins;
+      if (this.el['btn-shop-inf-coins']) {
+        this.el['btn-shop-inf-coins'].textContent = isInf ? '💰 无限金币: 开' : '💰 无限金币: 关';
+        this.el['btn-shop-inf-coins'].classList.toggle('active', isInf);
+      }
       const grid = this.el['shop-grid'];
       grid.innerHTML = '';
 
@@ -649,7 +677,7 @@ window.PVZ = window.PVZ || {};
         const curLvl = s.upgrades[item.id] || 0;
         const isMax = curLvl >= item.maxLevel;
         const cost = isMax ? 0 : item.costs[curLvl];
-        const canAfford = !isMax && s.coins >= cost;
+        const canAfford = !isMax && (isInf || s.coins >= cost);
 
         const el = document.createElement('div');
         el.className = 'shop-item';
@@ -668,10 +696,10 @@ window.PVZ = window.PVZ || {};
         const btn = document.createElement('button');
         btn.className = 'shop-buy-btn';
         btn.disabled = !canAfford;
-        btn.textContent = isMax ? '✅ 已满级' : `🪙 ${cost} 购买升级`;
+        btn.textContent = isMax ? '✅ 已满级' : (isInf ? '💰 免费升级 (无限币)' : `🪙 ${cost} 购买升级`);
         btn.addEventListener('click', () => {
-          if (s.coins < cost || isMax) return;
-          s.coins -= cost;
+          if ((!isInf && s.coins < cost) || isMax) return;
+          if (!isInf) s.coins -= cost;
           s.upgrades[item.id] = curLvl + 1;
           this.game.persistSave();
           Audio.sfxShopBuy();
@@ -1047,7 +1075,7 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v60';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v61';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
@@ -1545,7 +1573,7 @@ window.PVZ = window.PVZ || {};
         void this.el['sun-value'].offsetWidth;
         this.el['sun-value'].classList.add('pop');
       }
-      this.el['hud-coin-value'].textContent = this.game.save.coins;
+      this.el['hud-coin-value'].textContent = this.game.save.infiniteCoins ? '∞' : this.game.save.coins;
       this.el['shovel-btn'].classList.toggle('active', this.game.shovelActive);
       this.el['plant-food-rack'].classList.toggle('active', this.game.pfActive);
 
