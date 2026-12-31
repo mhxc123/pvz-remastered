@@ -6,18 +6,18 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v55',
+    version: 'v56',
     _queue: [],
     _activeLoads: 0,
     _maxConcurrent: 6
   };
 
   const MAP_FILES = {
-    day: 'assets/map_day.jpg',
-    night: 'assets/map_night.jpg',
-    pool: 'assets/map_pool.jpg',
-    roof: 'assets/map_roof.jpg',
-    fog: 'assets/map_fog.jpg'
+    day: 'assets/map_day.webp',
+    night: 'assets/map_night.webp',
+    pool: 'assets/map_pool.webp',
+    roof: 'assets/map_roof.webp',
+    fog: 'assets/map_fog.webp'
   };
 
   WorldArt.loadMap = function (key) {
@@ -68,7 +68,7 @@ window.PVZ = window.PVZ || {};
     // 1) 高优先级立即加载首页白天地图 + 核心场地道具（仅 7 个请求，手机端秒开绝不堵死连接池！）
     this.loadMap('day');
     ['prop_tombstone', 'prop_lawnmower', 'prop_poolcleaner', 'prop_vase_brown', 'prop_vase_green', 'boss_zomboss'].forEach((k) => {
-      this._startLoadSprite(k, `assets/sprites/${k}.png`);
+      this._startLoadSprite(k, `assets/sprites/${k}.webp`);
     });
 
     // 2) 其余地图延时 600ms 加载，全部 152 植物与 40 僵尸走 6 并发温和队列 + 按需即时抢占加载！
@@ -76,10 +76,10 @@ window.PVZ = window.PVZ || {};
       ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
       const plantIds = window.PVZ.Config.PLANT_ORDER || [];
       const zombieIds = Object.keys(window.PVZ.Config.ZOMBIES || {});
-      plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.png` }));
-      zombieIds.forEach((id) => this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.png` }));
+      plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.webp` }));
+      zombieIds.forEach((id) => this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.webp` }));
       ['head', 'jaw', 'torso', 'upper_arm', 'forearm', 'thigh', 'shin_foot', 'cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
-        this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.png` });
+        this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.webp` });
       });
       this._pumpQueue();
     }, 350);
@@ -94,9 +94,9 @@ window.PVZ = window.PVZ || {};
     if (!img) {
       // 按需即时加载：场上或 UI 首次用到某精灵时直接插队优先加载！
       if (key.startsWith('plant_') || key.startsWith('zombie_') || key.startsWith('prop_') || key === 'boss_zomboss') {
-        this._startLoadSprite(key, `assets/sprites/${key}.png`);
+        this._startLoadSprite(key, `assets/sprites/${key}.webp`);
       } else if (key.startsWith('rig_')) {
-        this._startLoadSprite(key, `assets/sprites/rig/${key.slice(4)}.png`);
+        this._startLoadSprite(key, `assets/sprites/rig/${key.slice(4)}.webp`);
       }
       return null;
     }

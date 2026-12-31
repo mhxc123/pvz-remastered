@@ -5,7 +5,7 @@ window.PVZ = window.PVZ || {};
     day: {
       id: 'day',
       name: '阳光前院',
-      mapImage: 'assets/map_day.jpg',
+      mapImage: 'assets/map_day.webp',
       rows: 5,
       cols: 9,
       // 精准贴合手绘原画 5×9 草坪透视棋盘格
@@ -29,7 +29,7 @@ window.PVZ = window.PVZ || {};
     night: {
       id: 'night',
       name: '月夜草坪',
-      mapImage: 'assets/map_night.jpg',
+      mapImage: 'assets/map_night.webp',
       rows: 5,
       cols: 9,
       gridLeft: 274,
@@ -52,7 +52,7 @@ window.PVZ = window.PVZ || {};
     pool: {
       id: 'pool',
       name: '后院泳池',
-      mapImage: 'assets/map_pool.jpg',
+      mapImage: 'assets/map_pool.webp',
       rows: 6,
       cols: 9,
       gridLeft: 254,
@@ -76,7 +76,7 @@ window.PVZ = window.PVZ || {};
     roof: {
       id: 'roof',
       name: '阳光屋顶',
-      mapImage: 'assets/map_roof.jpg',
+      mapImage: 'assets/map_roof.webp',
       rows: 5,
       cols: 9,
       gridLeft: 230,
@@ -107,7 +107,7 @@ window.PVZ = window.PVZ || {};
     fog: {
       id: 'fog',
       name: '浓雾泳池',
-      mapImage: 'assets/map_fog.jpg',
+      mapImage: 'assets/map_fog.webp',
       rows: 6,
       cols: 9,
       gridLeft: 254,

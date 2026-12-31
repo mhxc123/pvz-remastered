@@ -1069,7 +1069,7 @@ window.PVZ = window.PVZ || {};
         }
         img.src = dataUrl;
       };
-      img.src = `assets/sprites/plant_${plantId}.png?v=${ver}`;
+      img.src = `assets/sprites/plant_${plantId}.webp?v=${ver}`;
       return img;
     }
 
@@ -1824,7 +1824,7 @@ window.PVZ = window.PVZ || {};
             Renderer.drawZombiePortrait(ctx, id, 36, 31, zScale, 0.4);
             zImg.src = c.toDataURL();
           };
-          zImg.src = `assets/sprites/zombie_${id}.png?v=${ver}`;
+          zImg.src = `assets/sprites/zombie_${id}.webp?v=${ver}`;
           item.appendChild(zImg);
         }
         const label = document.createElement('span');

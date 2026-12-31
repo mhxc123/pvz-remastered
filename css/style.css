@@ -927,7 +927,7 @@ html, body {
   justify-content: center;
   background:
     radial-gradient(circle at 26% 36%, rgba(255, 240, 165, 0.14) 0%, rgba(16, 30, 14, 0.38) 62%, rgba(7, 14, 8, 0.72) 100%),
-    url("../assets/title_bg.jpg?v=4") center / cover no-repeat;
+    url("../assets/title_bg.webp?v=56") center / cover no-repeat;
 }
 
 .title-layout {
