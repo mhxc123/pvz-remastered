@@ -6,61 +6,106 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v54'
+    version: 'v55',
+    _queue: [],
+    _activeLoads: 0,
+    _maxConcurrent: 6
   };
 
-  WorldArt.preloadAssets = function () {
-    const mapFiles = {
-      day: 'assets/map_day.jpg',
-      night: 'assets/map_night.jpg',
-      pool: 'assets/map_pool.jpg',
-      roof: 'assets/map_roof.jpg',
-      fog: 'assets/map_fog.jpg'
-    };
-    Object.entries(mapFiles).forEach(([key, src]) => {
-      const img = new Image();
-      img.src = `${src}?${this.version}`;
-      this.maps[key] = img;
-    });
-
-    // 预加载全部 152 株植物与全部 40 种僵尸大师级高清透明手绘精灵图（0 404！）
-    const plantIds = window.PVZ.Config.PLANT_ORDER || [];
-    const zombieIds = Object.keys(window.PVZ.Config.ZOMBIES || {});
-    plantIds.forEach((id) => this.loadSprite(`plant_${id}`, `assets/sprites/plant_${id}.png`));
-    zombieIds.forEach((id) => {
-      this.loadSprite(`zombie_${id}`, `assets/sprites/zombie_${id}.png`);
-    });
-    ['prop_tombstone', 'prop_lawnmower', 'prop_poolcleaner', 'prop_vase_brown', 'prop_vase_green', 'boss_zomboss'].forEach((k) => {
-      this.loadSprite(k, `assets/sprites/${k}.png`);
-    });
-
-    // 预加载 PopCap .reanim 风格 12 部件骨骼切分精灵
-    ['head', 'jaw', 'torso', 'upper_arm', 'forearm', 'thigh', 'shin_foot', 'cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
-      this.loadSprite(`rig_${part}`, `assets/sprites/rig/${part}.png`);
-    });
+  const MAP_FILES = {
+    day: 'assets/map_day.jpg',
+    night: 'assets/map_night.jpg',
+    pool: 'assets/map_pool.jpg',
+    roof: 'assets/map_roof.jpg',
+    fog: 'assets/map_fog.jpg'
   };
 
-  WorldArt.loadSprite = function (key, src) {
+  WorldArt.loadMap = function (key) {
+    if (this.maps[key] || !MAP_FILES[key]) return;
+    const img = new Image();
+    img.src = `${MAP_FILES[key]}?v=${this.version}`;
+    this.maps[key] = img;
+  };
+
+  WorldArt._pumpQueue = function () {
+    while (this._activeLoads < this._maxConcurrent && this._queue.length > 0) {
+      const item = this._queue.shift();
+      if (this.sprites[item.key]) continue;
+      this._activeLoads++;
+      this._startLoadSprite(item.key, item.src, () => {
+        this._activeLoads = Math.max(0, this._activeLoads - 1);
+        this._pumpQueue();
+      });
+    }
+  };
+
+  WorldArt._startLoadSprite = function (key, src, onDone) {
+    if (this.sprites[key]) {
+      if (onDone) onDone();
+      return;
+    }
     const img = new Image();
     img._failed = false;
+    const finish = () => {
+      if (onDone) { const fn = onDone; onDone = null; fn(); }
+    };
     img.onload = () => {
+      finish();
       if (this._notifyTimer) clearTimeout(this._notifyTimer);
       this._notifyTimer = setTimeout(() => {
         if (this.onSpritesReady) this.onSpritesReady();
       }, 100);
     };
-    img.onerror = () => { img._failed = true; };
-    img.src = `${src}?${this.version}`;
+    img.onerror = () => {
+      img._failed = true;
+      finish();
+    };
+    img.src = `${src}?v=${this.version}`;
     this.sprites[key] = img;
   };
 
+  WorldArt.preloadAssets = function () {
+    // 1) 高优先级立即加载首页白天地图 + 核心场地道具（仅 7 个请求，手机端秒开绝不堵死连接池！）
+    this.loadMap('day');
+    ['prop_tombstone', 'prop_lawnmower', 'prop_poolcleaner', 'prop_vase_brown', 'prop_vase_green', 'boss_zomboss'].forEach((k) => {
+      this._startLoadSprite(k, `assets/sprites/${k}.png`);
+    });
+
+    // 2) 其余地图延时 600ms 加载，全部 152 植物与 40 僵尸走 6 并发温和队列 + 按需即时抢占加载！
+    setTimeout(() => {
+      ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
+      const plantIds = window.PVZ.Config.PLANT_ORDER || [];
+      const zombieIds = Object.keys(window.PVZ.Config.ZOMBIES || {});
+      plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.png` }));
+      zombieIds.forEach((id) => this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.png` }));
+      ['head', 'jaw', 'torso', 'upper_arm', 'forearm', 'thigh', 'shin_foot', 'cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
+        this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.png` });
+      });
+      this._pumpQueue();
+    }, 350);
+  };
+
+  WorldArt.loadSprite = function (key, src) {
+    this._startLoadSprite(key, src);
+  };
+
   WorldArt.getSprite = function (key) {
-    const img = this.sprites[key];
-    if (img && !img._failed && img.complete && img.naturalWidth > 0) return img;
+    let img = this.sprites[key];
+    if (!img) {
+      // 按需即时加载：场上或 UI 首次用到某精灵时直接插队优先加载！
+      if (key.startsWith('plant_') || key.startsWith('zombie_') || key.startsWith('prop_') || key === 'boss_zomboss') {
+        this._startLoadSprite(key, `assets/sprites/${key}.png`);
+      } else if (key.startsWith('rig_')) {
+        this._startLoadSprite(key, `assets/sprites/rig/${key.slice(4)}.png`);
+      }
+      return null;
+    }
+    if (!img._failed && img.complete && img.naturalWidth > 0) return img;
     return null;
   };
 
   WorldArt.getMap = function (sceneId) {
+    if (!this.maps[sceneId]) this.loadMap(sceneId);
     const img = this.maps[sceneId];
     if (img && img.complete && img.naturalWidth > 0) return img;
     return null;

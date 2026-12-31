@@ -1050,11 +1050,11 @@ window.PVZ = window.PVZ || {};
       img.width = w;
       img.height = h;
       img.style.objectFit = 'contain';
-      img.loading = 'lazy';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v53';
-      // 直接使用原生 <img> 加载高清透明 PNG，彻底消灭移动端弱网下 Canvas 提前缓存空白透明图与 iOS Safari Canvas 内存上限白屏！
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v55';
+      // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
+      // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
         img.onerror = null;
         let dataUrl = this.portraitCache.get(plantId);
@@ -1809,10 +1809,9 @@ window.PVZ = window.PVZ || {};
           zImg.width = 66;
           zImg.height = 56;
           zImg.style.objectFit = 'contain';
-          zImg.loading = 'lazy';
           zImg.decoding = 'async';
           zImg.draggable = false;
-          const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v53';
+          const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v55';
           zImg.onerror = () => {
             zImg.onerror = null;
             const c = document.createElement('canvas');
