@@ -2754,7 +2754,8 @@ window.PVZ = window.PVZ || {};
       ((zombie.type === 'screendoor' || zombie.type === 'newspaper' || zombie.type === 'ladder') && zombie.shieldHp <= 0) ||
       (zombie.type === 'balloon' && !zombie.hasBalloon);
     const spriteKey = useBasicFallback ? 'zombie_basic' : `zombie_${zombie.type}`;
-    const zSprite = window.PVZ.WorldArt.getSprite(spriteKey);
+    // 若该特殊僵尸原画仍在最后几十毫秒下载中，先临时用高清普通僵尸占位，绝不闪现旧版简陋几何火柴人！
+    const zSprite = window.PVZ.WorldArt.getSprite(spriteKey) || window.PVZ.WorldArt.getSprite('zombie_basic');
 
     if (zSprite) {
       const szMap = {

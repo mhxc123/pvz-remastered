@@ -6,10 +6,10 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v58',
+    version: 'v59',
     _queue: [],
     _activeLoads: 0,
-    _maxConcurrent: 10
+    _maxConcurrent: 12
   };
 
   const MAP_FILES = {
@@ -86,16 +86,20 @@ window.PVZ = window.PVZ || {};
   };
 
   WorldArt.preloadAssets = function () {
-    // 1) 高优先级立即加载：白天地图 + 核心场地道具 + 10 种经典首发僵尸（总计 < 350KB，确保右侧僵尸瞬间出高清图！）
+    // 1) 高优先级立即加载：白天地图 + 核心场地道具 + 昼/夜/泳池/浓雾/屋顶全部 22 种核心经典僵尸（仅 ~280KB，切换任意底图僵尸全高清！）
     this.loadMap('day');
     ['prop_tombstone', 'prop_lawnmower', 'prop_poolcleaner', 'prop_vase_brown', 'prop_vase_green', 'boss_zomboss'].forEach((k) => {
       this._startLoadSprite(k, `assets/sprites/${k}.webp`, null, true);
     });
-    ['basic', 'conehead', 'buckethead', 'flag', 'polevaulter', 'newspaper', 'screendoor', 'football', 'zomboni', 'gargantuar'].forEach((zid) => {
+    [
+      'basic', 'conehead', 'buckethead', 'flag', 'polevaulter', 'newspaper', 'screendoor', 'football',
+      'zomboni', 'gargantuar', 'dancing', 'backup', 'ducky', 'balloon', 'digger', 'jackbox',
+      'ladder', 'bungee', 'catapult', 'imp', 'blindbox', 'peazombie'
+    ].forEach((zid) => {
       this._startLoadSprite(`zombie_${zid}`, `assets/sprites/zombie_${zid}.webp`, null, true);
     });
 
-    // 2) 后台温和队列（10 并发 HTTP/2）：其余僵尸最优先 -> 骨骼件 -> 其余地图 -> 植物精灵
+    // 2) 后台高速队列（12 并发 HTTP/2）：剩余 18 种神改僵尸最优先 -> 其余 4 张底图 -> 磁力菇防具件 -> 植物精灵
     setTimeout(() => {
       const zombieIds = Object.keys(window.PVZ.Config.ZOMBIES || {});
       zombieIds.forEach((id) => {
@@ -103,14 +107,14 @@ window.PVZ = window.PVZ || {};
           this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.webp` });
         }
       });
-      ['head', 'jaw', 'torso', 'upper_arm', 'forearm', 'thigh', 'shin_foot', 'cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
+      ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
+      ['cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
         this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.webp` });
       });
-      ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
       const plantIds = window.PVZ.Config.PLANT_ORDER || [];
       plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.webp` }));
       this._pumpQueue();
-    }, 250);
+    }, 100);
   };
 
   WorldArt.loadSprite = function (key, src) {

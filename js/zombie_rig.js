@@ -1413,10 +1413,8 @@ window.PVZ = window.PVZ || {};
 
   const ZombieRig = {
     supports(type) {
-      // 优先使用全 40 种大师级高清手绘独立原画 zombie_<id>.png；仅当高清图尚未就绪时降级回退
-      const wa = window.PVZ.WorldArt;
-      if (wa && wa.getSprite && wa.getSprite(`zombie_${type}`)) return false;
-      return RIG_TYPES.has(type) && isRigReady();
+      // 全 40 种僵尸均已配备独立高清手绘 WebP 原画，彻底禁用旧版拼接骨骼降级，防止切换底图时出现简陋拼接图！
+      return false;
     },
 
     draw(ctx, type, state, t, scale = 1) {
