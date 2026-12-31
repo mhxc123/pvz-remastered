@@ -2874,7 +2874,8 @@ window.PVZ = window.PVZ || {};
         ctx.fill();
         ctx.restore();
       }
-      // 2.5 & 3) 全体直立僵尸统一采用【零切缝 2.5D 重心步态引擎】：彻底消灭三段横切与裤腿垂直撕裂！
+      // 2.5 & 3) 全体直立僵尸升级为【髋关节双腿交替摆动 + 无缝叠层躯干步态引擎】：
+      // 下半身双腿绕各自髋关节交替前后摆动并轻抬脚步，上半身（含衣摆/裤腰）重叠 5% 压在髋部上方，彻底告别僵硬木板平移与锯齿撕裂！
       else {
         const stepSin = isFrozen ? 0 : Math.sin(ph);
         const stepCos = isFrozen ? 0 : Math.cos(ph);
@@ -2883,6 +2884,8 @@ window.PVZ = window.PVZ || {};
         const isAir = !!(zombie.hasBalloon || zombie.type === 'cattail_balloon');
         const isSprint = !isAir && (zombie.enraged || zombie.type === 'football' || zombie.type === 'mecha_football' || zombie.type === 'imp' || (zombie.type === 'polevaulter' && zombie.hasPole));
         const isGiant = !!zombie.isBoss;
+        const hasBigShield = (zombie.type === 'screendoor' || zombie.type === 'ladder' || zombie.type === 'shield_mech') && (zombie.shieldHp || 0) > 0;
+        const useBipedLegs = !isAir && !hasBigShield && !zombie.vaulting && zombie.dyingTimer <= 0 && !zombie.charred && !isPreview;
 
         // 屋顶坡度自适应微倾：让僵尸顺着瓦片坡度自然站立行走
         let roofSlopeTilt = 0;
@@ -2891,49 +2894,106 @@ window.PVZ = window.PVZ || {};
           roofSlopeTilt = zCol < 4 ? -0.10 : (zCol === 4 ? 0 : 0.025);
         }
 
-        // 原版 PvZ1 落地步态：普通僵尸与巨人双脚始终贴地行走（绝不原地蹦跳！），仅高速冲刺兵种有极轻微腾空
-        const strideLift = isAir
-          ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 4.5
-          : (isPreview || isFrozen || zombie.eating || zombie.vaulting)
-            ? 0
-            : isSprint ? Math.pow(Math.sin(ph), 2) * 2.2 : 0;
-        const plantImpact = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
-          ? 0
-          : Math.pow(Math.cos(ph), 2);
-
-        // 躯干前倾 + 迈步左右重心轻摇 + 巨人挥锤砸地前倾 + 啃咬前扑
-        const smashSwing = (isGiant && zombie.eating && !isFrozen)
-          ? Math.sin((zombie.smashCooldown || 0) * 3.8) * 0.24
-          : 0;
-        const baseLean = isAir
-          ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.04
-          : (isPreview || isFrozen)
-            ? Math.sin(time * 2.2 + (zombie.animOffset || 0)) * 0.018
-            : zombie.eating
-              ? (-0.045 - biteWave * 0.145 + smashSwing)
-              : ((isSprint ? -0.095 : isGiant ? -0.025 : -0.03) + stepCos * (isSprint ? 0.042 : isGiant ? 0.024 : 0.032));
-
-        // 整体贴地柔顺微呼吸与踏地微压（零撕裂、零蹦跳！）
-        const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.010;
-        const sx = (1 + biteWave * 0.06 + plantImpact * (isGiant ? 0.024 : 0.015)) * (1 - recoil * 0.05);
-        const sy = (1 - biteWave * 0.045 - plantImpact * (isGiant ? 0.022 : 0.014) + breathe);
-        const bodySkew = (isAir || isPreview || isFrozen || zombie.eating || zombie.vaulting)
-          ? 0
-          : stepSin * (isSprint ? 0.03 : isGiant ? 0.014 : 0.018);
-
         const rageTremble = (zombie.enragePause || 0) > 0 ? Math.sin(time * 68) * 3.4 : 0;
-        ctx.translate(-biteWave * 7.5 + recoil * 3.0 + rageTremble, -strideLift);
-        ctx.rotate(fallRot + vaultRot + roofSlopeTilt + baseLean + recoil * 0.10);
-        if (bodySkew !== 0) ctx.transform(1, 0, bodySkew, 1, 0, 0);
-        ctx.scale(sx, sy);
+        const swImg = zSprite.naturalWidth || 256;
+        const shImg = zSprite.naturalHeight || 256;
 
-        if (zombie.headless) {
-          const sw = zSprite.naturalWidth || 256;
-          const sh = zSprite.naturalHeight || 256;
-          const cutY = Math.floor(sh * 0.34);
-          ctx.drawImage(zSprite, 0, cutY, sw, sh - cutY, -sz * 0.5, -sz * 0.66, sz, sz * 0.66);
+        if (useBipedLegs) {
+          ctx.translate(rageTremble, 0);
+          ctx.rotate(roofSlopeTilt);
+
+          const hipLocalY = -sz * 0.33;
+          const legSrcTop = Math.floor(shImg * 0.65);
+          const legSrcH = shImg - legSrcTop;
+          const legDrawH = sz * 0.35;
+          const splitRatio = 0.54;
+          const splitSrcX = Math.floor(swImg * splitRatio);
+          const splitDrawX = -sz * 0.5 + sz * splitRatio;
+
+          const walking = !zombie.eating && !isFrozen && !(zombie.enragePause > 0);
+          const swingAmp = isSprint ? 0.34 : isGiant ? 0.19 : 0.24;
+          const frontAng = walking ? (stepSin * swingAmp) : 0;
+          const backAng = walking ? (-stepSin * swingAmp) : 0;
+          const frontLift = walking ? Math.max(0, stepSin) * (isSprint ? 4.5 : 2.5) * depthScale : 0;
+          const backLift = walking ? Math.max(0, -stepSin) * (isSprint ? 4.5 : 2.5) * depthScale : 0;
+
+          // 后腿（右侧）绕右髋关节摆动
+          ctx.save();
+          const backHipX = sz * 0.11;
+          ctx.translate(backHipX, hipLocalY - backLift);
+          ctx.rotate(backAng);
+          ctx.drawImage(
+            zSprite,
+            splitSrcX, legSrcTop, swImg - splitSrcX, legSrcH,
+            splitDrawX - backHipX, -sz * 0.02, sz * (1 - splitRatio), legDrawH
+          );
+          ctx.restore();
+
+          // 前腿（左侧）绕左髋关节反向摆动
+          ctx.save();
+          const frontHipX = -sz * 0.06;
+          ctx.translate(frontHipX, hipLocalY - frontLift);
+          ctx.rotate(frontAng);
+          ctx.drawImage(
+            zSprite,
+            0, legSrcTop, splitSrcX, legSrcH,
+            -sz * 0.5 - frontHipX, -sz * 0.02, sz * splitRatio, legDrawH
+          );
+          ctx.restore();
+
+          // 上半身（含衣摆/裤腰重叠 5% 盖住髋部接缝）+ 自然行走微起伏与啃咬前扑
+          const walkBob = walking ? (-Math.abs(stepSin) * (isSprint ? 3.4 : isGiant ? 2.0 : 2.4) * depthScale) : 0;
+          const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.012;
+          const smashSwing = (isGiant && zombie.eating && !isFrozen)
+            ? Math.sin((zombie.smashCooldown || 0) * 3.8) * 0.24
+            : 0;
+          const torsoRot = zombie.eating
+            ? (-0.05 - biteWave * 0.16 + smashSwing)
+            : walking
+              ? ((isSprint ? -0.085 : isGiant ? -0.025 : -0.04) + stepCos * (isSprint ? 0.045 : 0.026))
+              : 0;
+
+          ctx.save();
+          ctx.translate(-biteWave * 6.5 + recoil * 3.0, hipLocalY + walkBob);
+          ctx.rotate(torsoRot + recoil * 0.11);
+          ctx.scale(1 - recoil * 0.04, 1 + breathe);
+          const torsoSrcBot = Math.floor(shImg * 0.70);
+          const torsoTopCut = zombie.headless ? Math.floor(shImg * 0.34) : 0;
+          const torsoSrcH = Math.max(8, torsoSrcBot - torsoTopCut);
+          const torsoDrawTop = -sz * (1 - torsoTopCut / shImg) - hipLocalY;
+          const torsoDrawH = sz * (torsoSrcH / shImg);
+          ctx.drawImage(
+            zSprite,
+            0, torsoTopCut, swImg, torsoSrcH,
+            -sz * 0.5, torsoDrawTop, sz, torsoDrawH
+          );
+          ctx.restore();
         } else {
-          ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
+          // 空中飞行 / 持大盾 / 撑杆跃起 / 倒地死亡：整体流畅变换
+          const strideLift = isAir
+            ? Math.sin(time * 3.4 + (zombie.animOffset || 0)) * 4.5
+            : (isPreview || isFrozen || zombie.eating || zombie.vaulting)
+              ? 0
+              : Math.abs(stepSin) * (isSprint ? 3.0 : 1.6);
+          const breathe = Math.sin(time * 3.2 + (zombie.animOffset || 0)) * 0.010;
+          const baseLean = isAir
+            ? Math.cos(time * 2.5 + (zombie.animOffset || 0)) * 0.04
+            : (isPreview || isFrozen)
+              ? Math.sin(time * 2.2 + (zombie.animOffset || 0)) * 0.018
+              : zombie.eating
+                ? (-0.045 - biteWave * 0.145)
+                : ((isSprint ? -0.08 : -0.03) + stepCos * 0.025);
+
+          ctx.translate(-biteWave * 7.5 + recoil * 3.0 + rageTremble, -strideLift);
+          ctx.rotate(fallRot + vaultRot + roofSlopeTilt + baseLean + recoil * 0.10);
+          ctx.scale(1 - recoil * 0.04, 1 + breathe);
+
+          if (zombie.headless) {
+            const cutY = Math.floor(shImg * 0.34);
+            ctx.drawImage(zSprite, 0, cutY, swImg, shImg - cutY, -sz * 0.5, -sz * 0.66, sz, sz * 0.66);
+          } else {
+            ctx.drawImage(zSprite, -sz * 0.5, -sz, sz, sz);
+          }
         }
       }
       ctx.restore();

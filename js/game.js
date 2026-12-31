@@ -1569,11 +1569,23 @@ window.PVZ = window.PVZ || {};
       this.spawnLobProjectile(cobPlant.x + 10, cobPlant.y - 26, targetX, targetRow, solar ? 'solar_missile' : cryo ? 'cryo_missile' : doom ? 'doom_missile' : 'cobmissile', cobPlant.def.damage, 0, cryo, false);
     }
 
+    getLawnRightX(row = 0) {
+      const r = Math.max(0, Math.min(this.scene.rows - 1, row || 0));
+      const m = this.getRowMetrics(r);
+      return m.xRight + 16;
+    }
+
+    isZombieOnLawn(z) {
+      if (!z || z.dead || z.charred || z.dyingTimer > 0) return false;
+      return z.x <= this.getLawnRightX(z.row);
+    }
+
     findClosestZombieInRow(row, minX, maxX) {
+      const effMaxX = Math.min(maxX, this.getLawnRightX(row));
       let best = null;
       let bestX = Infinity;
       for (const z of this.zombies) {
-        if (!z.dead && !z.charred && !z.hypnotized && z.row === row && z.x >= minX && z.x <= maxX && z.x < bestX) {
+        if (!z.dead && !z.charred && z.dyingTimer <= 0 && !z.hypnotized && z.row === row && z.x >= minX && z.x <= effMaxX && z.x < bestX) {
           best = z;
           bestX = z.x;
         }

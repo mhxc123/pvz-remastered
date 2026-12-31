@@ -1761,7 +1761,7 @@ window.PVZ = window.PVZ || {};
           g.particles.spawnFireLane(this.y, xStart, xEnd);
           g.particles.spawnPopup(this.x, this.y - 25, '烈焰清场!!', '#ff922b', 1.45);
           for (const z of g.zombies) {
-            if (z.dead || z.charred || z.hypnotized) continue;
+            if (z.dead || z.charred || z.hypnotized || !g.isZombieOnLawn(z)) continue;
             if (z.row === this.row) {
               z.takeDamage(this.def.damage, { bypassShield: true, char: true });
             }
@@ -1822,7 +1822,7 @@ window.PVZ = window.PVZ || {};
           g.particles.spawnRing(this.x, this.y, 680, '#74c0fc', 14);
           g.particles.spawnPopup(640, 290, '❄️ 全屏冰封!!', '#a5f3fc', 1.6);
           for (const z of g.zombies) {
-            if (z.dead || z.charred || z.hypnotized) continue;
+            if (z.dead || z.charred || z.hypnotized || !g.isZombieOnLawn(z)) continue;
             z.freezeTimer = z.def.isVehicle ? 1.5 : 4.5;
             z.chillTimer = 11.0;
             z.takeDamage(this.def.damage, { bypassShield: true, silent: true });
@@ -2208,9 +2208,9 @@ window.PVZ = window.PVZ || {};
         if (this.def.isLobber || this.type === 'kernelpult' || this.type === 'cabbagepult') return true;
         if (g.zomboss.headDown && Math.abs(g.zomboss.targetRow - this.row) <= 1) return true;
       }
-      // 香蒲 / 追踪 / 闪电 / 陨石 / 创世 / 蓝莓 / 泰坦 / 量子黑洞 / 旋转芜菁 / 催眠花椰菜 / 光棱日曜炮 / 万象光棱神：全屏/多路锁敌！
+      // 香蒲 / 追踪 / 闪电 / 陨石 / 创世 / 蓝莓 / 泰坦 / 量子黑洞 / 旋转芜菁 / 催眠花椰菜 / 光棱日曜炮 / 万象光棱神：全屏/多路锁敌（严格等待僵尸踏入草坪后才开火！）
       if (this.def.isHoming || this.def.isMeteorFlower || this.def.isGenesisGod || this.def.chainCount || this.def.isBlueberry || this.def.isZeusBerry || this.def.isQuantumBlackhole || this.def.isTitanCannon || this.def.isRotobaga || this.def.isAppleMortar || this.def.isDuskLobber || this.def.isMeteorMortar || this.def.isCaulipower || this.def.isPrismSun || this.def.isVoidRice || this.def.isOmniverseGod) {
-        return g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.digState !== 'tunnel' && z.x < 1265);
+        return g.zombies.some((z) => g.isZombieOnLawn(z) && !z.hypnotized && z.digState !== 'tunnel');
       }
       if (this.def.isPokra) {
         return g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.row === this.row && z.x >= this.x - 16 && z.x <= this.x + g.scene.cellW * (this.def.isCrimsonPokra ? 2.65 : 2.35));
@@ -2231,14 +2231,14 @@ window.PVZ = window.PVZ || {};
         return g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && Math.abs(z.row - this.row) <= 1 && Math.abs(z.x - this.x) <= g.scene.cellW * 1.7);
       }
       if (this.def.isWildGatling) {
-        return g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.digState !== 'tunnel' && z.x >= this.x - 10 && z.x < 1280);
+        return g.zombies.some((z) => g.isZombieOnLawn(z) && !z.hypnotized && z.digState !== 'tunnel' && z.x >= this.x - 10);
       }
       const maxDist = this.def.rangeCols ? this.def.rangeCols * g.scene.cellW : 1600;
       const rows = this.type === 'threepeater'
         ? [this.row - 1, this.row, this.row + 1].filter((r) => r >= 0 && r < g.scene.rows)
         : [this.row];
       return g.zombies.some((z) => {
-        if (z.dead || z.charred || z.hypnotized || z.digState === 'tunnel') return false;
+        if (!g.isZombieOnLawn(z) || z.hypnotized || z.digState === 'tunnel') return false;
         if (z.hasBalloon && !this.def.antiAir && this.type !== 'starfruit') return false;
         if (!rows.includes(z.row)) return false;
         if (this.def.isSplitPea) {
@@ -2253,7 +2253,7 @@ window.PVZ = window.PVZ || {};
 
     fireChainLightning(hops = 5, dmg = 24) {
       const g = this.game;
-      const pool = g.zombies.filter((z) => !z.dead && !z.charred && !z.hypnotized && z.digState !== 'tunnel' && z.x < 1260);
+      const pool = g.zombies.filter((z) => g.isZombieOnLawn(z) && !z.hypnotized && z.digState !== 'tunnel');
       if (pool.length === 0) {
         if (g.zomboss && !g.zomboss.dead) {
           g.particles.spawnLightning(this.x + 12, this.y - 26, g.zomboss.x - 45, g.zomboss.y - 10, '#38bdf8', 3);
@@ -4041,12 +4041,12 @@ window.PVZ = window.PVZ || {};
         } else if (this.inWater) {
           stepMult = 0.88 + 0.24 * Math.pow(stepWave, 2);
         } else if (this.isBoss) {
-          stepMult = 0.72 + 0.56 * Math.pow(stepWave, 2);
+          stepMult = 0.84 + 0.32 * Math.pow(stepWave, 2);
         } else if (isSprint) {
-          stepMult = 0.92 + 0.16 * Math.pow(stepWave, 2);
+          stepMult = 0.94 + 0.12 * Math.pow(stepWave, 2);
         } else {
-          // 原版 PvZ1 双步 _ground 轨道平滑推进（sin² 均值=0.5 -> 0.78+0.44*0.5=1.00，双脚交替稳步前行）
-          stepMult = 0.78 + 0.44 * Math.pow(stepWave, 2);
+          // 顺滑双脚交替迈步推进（与髋关节双腿摆动严格同步，消除顿挫滑步感）
+          stepMult = 0.90 + 0.20 * Math.pow(stepWave, 2);
         }
 
         this.x -= this.speed * slowFactor * stepMult * dt;
@@ -4158,12 +4158,12 @@ window.PVZ = window.PVZ || {};
         return;
       }
 
-      // 香蒲全屏追踪尖刺（优先锁定气球僵尸与最危险敌人！）
+      // 香蒲全屏追踪尖刺（优先锁定气球僵尸与最危险敌人，且仅锁定已踏入草坪的僵尸！）
       if (this.homing) {
         let best = null;
         let bestScore = Infinity;
         for (const z of g.zombies) {
-          if (z.dead || z.charred || z.dyingTimer > 0 || z.hypnotized || z.digState === 'tunnel') continue;
+          if (!g.isZombieOnLawn(z) || z.hypnotized || z.digState === 'tunnel') continue;
           const dist = Math.hypot(z.x - this.x, (z.y - z.jumpHeight * 0.8) - this.y);
           const prio = (z.hasBalloon ? -420 : 0) + z.x * 0.45 + dist * 0.35;
           if (prio < bestScore) {
@@ -4300,7 +4300,7 @@ window.PVZ = window.PVZ || {};
         if (r >= 0 && r < g.scene.rows) this.row = r;
         if (this.x > 1300 || this.x < 160) { this.dead = true; return; }
         for (const z of g.zombies) {
-          if (z.dead || z.charred || z.hypnotized || this.hitZombies.has(z.id)) continue;
+          if (!g.isZombieOnLawn(z) || z.hypnotized || this.hitZombies.has(z.id)) continue;
           if (Math.hypot(this.x - z.x, this.y - z.y) < 38) {
             this.hitZombies.add(z.id);
             z.takeDamage(this.damage, { bypassShield: true });
@@ -4347,7 +4347,7 @@ window.PVZ = window.PVZ || {};
           return;
         }
         for (const z of g.zombies) {
-          if (z.dead || z.charred || z.hypnotized || this.hitZombies.has(z.id)) continue;
+          if (!g.isZombieOnLawn(z) || z.hypnotized || this.hitZombies.has(z.id)) continue;
           if (z.hasBalloon && !this.antiAir) continue;
           if (Math.hypot(this.x - z.x, this.y - (z.y - (z.hasBalloon ? 52 : 0))) < 38) {
             this.hitZombies.add(z.id);
@@ -4422,7 +4422,7 @@ window.PVZ = window.PVZ || {};
       }
 
       for (const z of g.zombies) {
-        if (z.dead || z.charred || z.dyingTimer > 0 || z.hypnotized || z.row !== this.row || z.digState === 'tunnel') continue;
+        if (!g.isZombieOnLawn(z) || z.hypnotized || z.row !== this.row || z.digState === 'tunnel') continue;
         if (z.hasBalloon) {
           if (!this.antiAir) continue;
           if (Math.abs(this.x - z.x) < 38) {
