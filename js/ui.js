@@ -1045,22 +1045,31 @@ window.PVZ = window.PVZ || {};
 
     // 离屏肖像缓存池：把 132 张卡片从重复创建 Canvas 降为轻量复用 <img>，性能提升 95%！
     createPlantCardCanvas(plantId, w = 58, h = 48) {
-      let dataUrl = this.portraitCache.get(plantId);
-      if (!dataUrl) {
-        const c = document.createElement('canvas');
-        c.width = 64;
-        c.height = 54;
-        const ctx = c.getContext('2d');
-        Renderer.drawPlantPortrait(ctx, plantId, 32, 30, 0.78, 0.6);
-        dataUrl = c.toDataURL();
-        this.portraitCache.set(plantId, dataUrl);
-      }
       const img = document.createElement('img');
       img.className = 'card-portrait';
-      img.src = dataUrl;
       img.width = w;
       img.height = h;
+      img.style.objectFit = 'contain';
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.draggable = false;
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v53';
+      // 直接使用原生 <img> 加载高清透明 PNG，彻底消灭移动端弱网下 Canvas 提前缓存空白透明图与 iOS Safari Canvas 内存上限白屏！
+      img.onerror = () => {
+        img.onerror = null;
+        let dataUrl = this.portraitCache.get(plantId);
+        if (!dataUrl) {
+          const c = document.createElement('canvas');
+          c.width = 64;
+          c.height = 54;
+          const ctx = c.getContext('2d');
+          Renderer.drawPlantPortrait(ctx, plantId, 32, 30, 0.78, 0.6);
+          dataUrl = c.toDataURL();
+          this.portraitCache.set(plantId, dataUrl);
+        }
+        img.src = dataUrl;
+      };
+      img.src = `assets/sprites/plant_${plantId}.png?v=${ver}`;
       return img;
     }
 
@@ -1795,15 +1804,29 @@ window.PVZ = window.PVZ || {};
         if (this.almanacTab === 'plants') {
           item.appendChild(this.createPlantCardCanvas(id, 66, 54));
         } else {
-          const c = document.createElement('canvas');
-          c.width = 72;
-          c.height = 58;
-          const ctx = c.getContext('2d');
-          const isGargThumb = id === 'gargantuar' || id === 'red_gargantuar' || id === 'golden_gargantuar' || id === 'obsidian_garg' || id === 'icecar_garg';
-          const isVehThumb = id === 'zomboni' || id === 'catapult' || id === 'mower_zombie';
-          const zScale = isGargThumb ? 0.44 : isVehThumb ? 0.48 : 0.56;
-          Renderer.drawZombiePortrait(ctx, id, 36, 31, zScale, 0.4);
-          item.appendChild(c);
+          const zImg = document.createElement('img');
+          zImg.className = 'card-portrait';
+          zImg.width = 66;
+          zImg.height = 56;
+          zImg.style.objectFit = 'contain';
+          zImg.loading = 'lazy';
+          zImg.decoding = 'async';
+          zImg.draggable = false;
+          const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v53';
+          zImg.onerror = () => {
+            zImg.onerror = null;
+            const c = document.createElement('canvas');
+            c.width = 72;
+            c.height = 58;
+            const ctx = c.getContext('2d');
+            const isGargThumb = id === 'gargantuar' || id === 'red_gargantuar' || id === 'golden_gargantuar' || id === 'obsidian_garg' || id === 'icecar_garg';
+            const isVehThumb = id === 'zomboni' || id === 'catapult' || id === 'mower_zombie';
+            const zScale = isGargThumb ? 0.44 : isVehThumb ? 0.48 : 0.56;
+            Renderer.drawZombiePortrait(ctx, id, 36, 31, zScale, 0.4);
+            zImg.src = c.toDataURL();
+          };
+          zImg.src = `assets/sprites/zombie_${id}.png?v=${ver}`;
+          item.appendChild(zImg);
         }
         const label = document.createElement('span');
         label.textContent = def.name;

@@ -4,8 +4,10 @@
     const inner = document.getElementById('stage-inner');
     if (!outer || !inner) return;
     const vv = window.visualViewport;
-    const vw = vv ? vv.width : window.innerWidth;
-    const vh = vv ? vv.height : window.innerHeight;
+    const docW = document.documentElement.clientWidth || window.innerWidth;
+    const docH = document.documentElement.clientHeight || window.innerHeight;
+    const vw = vv ? Math.min(vv.width, docW) : docW;
+    const vh = vv ? Math.min(vv.height, docH) : docH;
     const scale = Math.min(vw / 1280, vh / 720, 1.15);
     outer.style.width = `${Math.floor(1280 * scale)}px`;
     outer.style.height = `${Math.floor(720 * scale)}px`;
@@ -13,7 +15,10 @@
   }
 
   window.addEventListener('resize', fitStage);
-  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
+  window.addEventListener('orientationchange', () => {
+    setTimeout(fitStage, 80);
+    setTimeout(fitStage, 300);
+  });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
   window.addEventListener('DOMContentLoaded', () => {
     fitStage();

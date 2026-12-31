@@ -30,6 +30,8 @@ html, body {
 #app {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -43,6 +45,12 @@ html, body {
   overflow: hidden;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.82), 0 0 0 3px #42240f, 0 0 0 6px #180c04;
   background: #132110;
+}
+@media (max-width: 960px) {
+  #stage-outer {
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 
 #stage-inner {
