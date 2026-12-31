@@ -21,6 +21,11 @@
     const ui = new window.PVZ.UIController();
     const game = new window.PVZ.GameEngine(canvas, ui);
     ui.attachGame(game);
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'PVZ_READY' }, '*');
+      }
+    } catch (e) {}
 
     let lastTime = performance.now();
     function frame(now) {
