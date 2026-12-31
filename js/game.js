@@ -1390,27 +1390,62 @@ window.PVZ = window.PVZ || {};
       const pool = isBowling
         ? ['wallnut', 'wallnut', 'wallnut', 'explodenut']
         : isBoss
-          ? ['flowerpot', 'flowerpot', 'cabbagepult', 'cabbagepult', 'kernelpult', 'kernelpult', 'melonpult', 'melonpult', 'umbrellaleaf', 'iceshroom', 'jalapeno']
+          ? ['flowerpot', 'flowerpot', 'flowerpot', 'cabbagepult', 'cabbagepult', 'kernelpult', 'kernelpult', 'melonpult', 'melonpult', 'umbrellaleaf', 'iceshroom', 'jalapeno']
           : [
             'peashooter', 'repeater', 'repeater', 'snowpea', 'torchwood',
             'wallnut', 'tallnut', 'squash', 'starfruit', 'kernelpult', 'melonpult',
             'spikeweed', 'cherrybomb', 'jalapeno', 'iceshroom', 'chomper',
             'threepeater', 'potatomine', 'gatlingpea', 'wintermelon', 'cobcannon'
           ];
+
+      // 屋顶 Boss 战防卡死保底：若屋顶花盆严重短缺且传送带满 8 张却一张花盆都没有，自动把最右侧冗余卡置换成花盆！
+      if (isBoss && this.scene.isRoof && this.conveyorCards.length >= 8) {
+        const potsOnRoof = this.plants.filter((p) => !p.dead && p.def.isPot).length;
+        const potsOnBelt = this.conveyorCards.filter((c) => c.plantId === 'flowerpot').length;
+        if (potsOnRoof < 6 && potsOnBelt === 0) {
+          for (let ci = this.conveyorCards.length - 1; ci >= 0; ci--) {
+            const c = this.conveyorCards[ci];
+            if (c.plantId !== 'iceshroom' && c.plantId !== 'jalapeno') {
+              c.plantId = 'flowerpot';
+              break;
+            }
+          }
+        }
+      }
+
       if (this.conveyorTimer <= 0 && this.conveyorCards.length < 8) {
-        // 对齐原版 PvZ1 舒缓发牌节奏（Boss 战约 4.2 秒一张，滚球 2.8~4.0 秒，常规传送带 3.6~5.0 秒）
+        // 对齐原版 PvZ1 舒缓发牌节奏（Boss 战约 4.0 秒一张，滚球 2.8~4.0 秒，常规传送带 3.6~5.0 秒）
         this.conveyorTimer = isBowling
           ? Math.max(2.8, 4.0 - this.waveIndex * 0.06)
           : isBoss
-            ? 4.2
+            ? 4.0
             : Math.max(3.6, 5.0 - this.waveIndex * 0.06);
         let pid = pool[Math.floor(Math.random() * pool.length)];
-        // Boss 战智能保底：僵王蓄力火球/冰球时若传送带没有对应克制卡，立刻补发！
+        // 原版 PvZ1 4-4 智能传送带动态权重与保底系统：
+        // 1) 僵王蓄力火球/冰球时必补对应冰菇/辣椒
+        // 2) 屋顶花盆偏少或无空花盆时强力保底发花盆，绝不出现满传送带没花盆卡死！
+        // 3) 保护伞在传送带上最多存 1 张，防止反复刷伞挤占卡槽
         if (isBoss) {
+          const potsOnRoof = this.plants.filter((p) => !p.dead && p.def.isPot).length;
+          const emptyPots = this.plants.filter((p) => {
+            if (p.dead || !p.def.isPot) return false;
+            const t = this.getTile(p.row, p.col);
+            return t && (!t.plant || t.plant.dead);
+          }).length;
+          const potsOnBelt = this.conveyorCards.filter((c) => c.plantId === 'flowerpot').length;
+          const umbrellasOnBelt = this.conveyorCards.filter((c) => c.plantId === 'umbrellaleaf').length;
+
+          if (pid === 'umbrellaleaf' && umbrellasOnBelt >= 1) {
+            pid = (potsOnRoof < 14 && potsOnBelt < 2) ? 'flowerpot' : 'melonpult';
+          }
           if (this.zomboss.state === 'fireball' && !this.conveyorCards.some((c) => c.plantId === 'iceshroom')) {
             pid = 'iceshroom';
           } else if (this.zomboss.state === 'iceball' && !this.conveyorCards.some((c) => c.plantId === 'jalapeno')) {
             pid = 'jalapeno';
+          } else if (this.scene.isRoof && ((potsOnRoof < 12 && potsOnBelt === 0) || (emptyPots === 0 && potsOnBelt === 0))) {
+            pid = 'flowerpot';
+          } else if (this.scene.isRoof && potsOnRoof < 10 && potsOnBelt < 2 && Math.random() < 0.55) {
+            pid = 'flowerpot';
           }
         }
         this.conveyorCards.push({

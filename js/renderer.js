@@ -4273,37 +4273,237 @@ window.PVZ = window.PVZ || {};
     }
     for (const v of boss.vans) {
       ctx.save();
-      const warnPulse = 0.45 + 0.45 * Math.sin(time * 18);
-      ctx.fillStyle = `rgba(255, 45, 45, ${warnPulse * 0.42})`;
-      ctx.strokeStyle = '#ff4d4d';
-      ctx.lineWidth = 3.5;
-      roundedRect(ctx, v.x - 105, v.y - 44, 210, 148, 14);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.font = '900 18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`🚐 房车空投 ${v.timer.toFixed(1)}s`, v.x, v.y + 30);
+      if (!v.impacted) {
+        const warnPulse = 0.45 + 0.45 * Math.sin(time * 18);
+        const dropProg = Math.max(0, 1 - v.timer / 2.8);
+        // 地面随高度扩大的黑色压迫投影 + 红色预警框
+        ctx.fillStyle = `rgba(15, 8, 6, ${0.18 + dropProg * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(v.x, v.y + 32, 62 + dropProg * 48, 22 + dropProg * 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(255, 45, 45, ${warnPulse * 0.34})`;
+        ctx.strokeStyle = '#ff4d4d';
+        ctx.lineWidth = 3.5;
+        roundedRect(ctx, v.x - 105, v.y - 44, 210, 148, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = '#4a0c0c';
+        ctx.lineWidth = 3.5;
+        ctx.font = '900 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeText(`🚐 房车空投 ${v.timer.toFixed(1)}s`, v.x, v.y + 30);
+        ctx.fillText(`🚐 房车空投 ${v.timer.toFixed(1)}s`, v.x, v.y + 30);
+
+        // 最后 0.85 秒：真实复古房车从高空呼啸砸落！
+        if (v.timer < 0.85) {
+          const f = Math.max(0, v.timer / 0.85);
+          const vanY = v.y - 540 * f * f;
+          const vanRot = -0.18 * f;
+          ctx.save();
+          ctx.translate(v.x, vanY);
+          ctx.rotate(vanRot);
+          // 高空下坠气流速度线
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 3;
+          for (let li = -2; li <= 2; li++) {
+            ctx.beginPath();
+            ctx.moveTo(li * 32, -62);
+            ctx.lineTo(li * 32, -135 - Math.abs(li) * 12);
+            ctx.stroke();
+          }
+          // 复古米白蓝条纹房车本体
+          ctx.fillStyle = '#f1f3f5';
+          ctx.strokeStyle = '#2b3035';
+          ctx.lineWidth = 3.2;
+          roundedRect(ctx, -84, -46, 168, 76, 14);
+          ctx.fill();
+          ctx.stroke();
+          // 车顶行李架 + 车身经典水鸭蓝条纹
+          ctx.fillStyle = '#15aabf';
+          ctx.fillRect(-82, -2, 164, 18);
+          ctx.fillStyle = '#74c0fc';
+          ctx.strokeStyle = '#1c3d52';
+          ctx.lineWidth = 2.4;
+          roundedRect(ctx, -68, -34, 42, 26, 5);
+          ctx.fill(); ctx.stroke();
+          roundedRect(ctx, -16, -34, 44, 24, 5);
+          ctx.fill(); ctx.stroke();
+          roundedRect(ctx, 38, -34, 34, 24, 5);
+          ctx.fill(); ctx.stroke();
+          // 车轮
+          [-48, 48].forEach((wx) => {
+            ctx.fillStyle = '#212529';
+            ctx.beginPath();
+            ctx.arc(wx, 30, 17, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ced4da';
+            ctx.beginPath();
+            ctx.arc(wx, 30, 8, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        }
+      } else {
+        // 砸地瞬间：裂纹冲击 + 压扁弹起渐隐的房车残骸！
+        const ip = 1 - Math.max(0, v.impactTimer / (v.maxImpact || 0.85));
+        const alpha = ip > 0.48 ? Math.max(0, 1 - (ip - 0.48) / 0.52) : 1;
+        ctx.globalAlpha = alpha;
+        // 屋顶瓦片放射状裂痕
+        ctx.strokeStyle = 'rgba(42, 16, 6, 0.78)';
+        ctx.lineWidth = 3.2;
+        for (let k = 0; k < 7; k++) {
+          const ang = (k / 7) * Math.PI * 2 + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(v.x, v.y + 20);
+          ctx.lineTo(v.x + Math.cos(ang) * (75 + (k % 2) * 28), v.y + 20 + Math.sin(ang) * 42);
+          ctx.stroke();
+        }
+        const bounceY = ip < 0.25 ? Math.sin(ip * Math.PI * 4) * -10 : 0;
+        const squashX = ip < 0.18 ? 1.14 : 1.0;
+        const squashY = ip < 0.18 ? 0.82 : 0.92;
+        ctx.save();
+        ctx.translate(v.x, v.y + 8 + bounceY);
+        ctx.scale(squashX, squashY);
+        ctx.fillStyle = '#e9ecef';
+        ctx.strokeStyle = '#2b3035';
+        ctx.lineWidth = 3.2;
+        roundedRect(ctx, -84, -46, 168, 76, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#15aabf';
+        ctx.fillRect(-82, -2, 164, 18);
+        ctx.fillStyle = '#495057';
+        roundedRect(ctx, -68, -34, 42, 26, 5); ctx.fill();
+        roundedRect(ctx, -16, -34, 44, 24, 5); ctx.fill();
+        [-48, 48].forEach((wx) => {
+          ctx.fillStyle = '#212529';
+          ctx.beginPath();
+          ctx.arc(wx, 30, 17, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
       ctx.restore();
     }
-    // 原版 PvZ1 僵王机甲巨足踩踏 2×2 预警阴影
+
+    // 原版 PvZ1 僵王机甲巨足踩踏 2×2 预警阴影 + 巨型铆钉钢铁机甲大脚砸地动画！
     for (const st of (boss.stomps || [])) {
       ctx.save();
-      const prog = 1 - Math.max(0, st.timer / (st.maxTimer || 2.4));
-      const pulse = 0.55 + 0.45 * Math.sin(time * 16);
-      ctx.fillStyle = `rgba(25, 18, 15, ${0.28 + prog * 0.34})`;
-      ctx.strokeStyle = `rgba(255, 146, 43, ${0.65 + pulse * 0.35})`;
-      ctx.lineWidth = 3.5;
-      roundedRect(ctx, st.x - 86, st.y - 42, 172, 142, 16);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffe066';
-      ctx.strokeStyle = '#2a1204';
-      ctx.lineWidth = 3.5;
-      ctx.font = '900 16px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
-      ctx.fillText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
+      const drawMechaFoot = (fx, fy, squashX = 1, squashY = 1) => {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.scale(squashX, squashY);
+        // 粗壮钢铁液压小腿柱（向上延伸至屏幕外）
+        const legGrad = ctx.createLinearGradient(-44, 0, 44, 0);
+        legGrad.addColorStop(0, '#4a554c');
+        legGrad.addColorStop(0.45, '#7e8f7f');
+        legGrad.addColorStop(1, '#323a33');
+        ctx.fillStyle = legGrad;
+        ctx.strokeStyle = '#1d221e';
+        ctx.lineWidth = 3.5;
+        ctx.fillRect(-40, -520, 80, 470);
+        ctx.strokeRect(-40, -520, 80, 470);
+        // 侧面液压活塞杆
+        ctx.fillStyle = '#adb5bd';
+        ctx.fillRect(-52, -320, 12, 250);
+        ctx.strokeRect(-52, -320, 12, 250);
+        ctx.fillRect(40, -320, 12, 250);
+        ctx.strokeRect(40, -320, 12, 250);
+        // 发光橙红踝关节护环
+        ctx.fillStyle = '#5c665d';
+        roundedRect(ctx, -56, -78, 112, 34, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ff6b35';
+        ctx.beginPath();
+        ctx.arc(-28, -61, 6, 0, Math.PI * 2);
+        ctx.arc(28, -61, 6, 0, Math.PI * 2);
+        ctx.fill();
+        // 巨型三趾铆钉钢铁大脚掌
+        const footGrad = ctx.createLinearGradient(0, -52, 0, 34);
+        footGrad.addColorStop(0, '#6e7c70');
+        footGrad.addColorStop(0.6, '#485249');
+        footGrad.addColorStop(1, '#262b27');
+        ctx.fillStyle = footGrad;
+        roundedRect(ctx, -78, -48, 156, 76, 18);
+        ctx.fill();
+        ctx.stroke();
+        // 脚底重装金属趾甲块 + 铆钉
+        ctx.fillStyle = '#343c35';
+        [-50, 0, 50].forEach((tx) => {
+          roundedRect(ctx, tx - 20, 6, 40, 26, 7);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.fillStyle = '#ced4da';
+        [-56, -24, 24, 56].forEach((rx) => {
+          ctx.beginPath();
+          ctx.arc(rx, -26, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      };
+
+      if (!st.impacted) {
+        const prog = 1 - Math.max(0, st.timer / (st.maxTimer || 2.4));
+        const pulse = 0.55 + 0.45 * Math.sin(time * 16);
+        // 随巨脚逼近而不断变大变黑的地面阴影
+        ctx.fillStyle = `rgba(12, 10, 8, ${0.22 + prog * 0.48})`;
+        ctx.beginPath();
+        ctx.ellipse(st.x, st.y + 32, 46 + prog * 48, 18 + prog * 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(25, 18, 15, ${0.18 + prog * 0.22})`;
+        ctx.strokeStyle = `rgba(255, 146, 43, ${0.65 + pulse * 0.35})`;
+        ctx.lineWidth = 3.5;
+        roundedRect(ctx, st.x - 86, st.y - 42, 172, 142, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.strokeStyle = '#2a1204';
+        ctx.lineWidth = 3.5;
+        ctx.font = '900 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
+        ctx.fillText(`🦶 巨足踩踏 ${st.timer.toFixed(1)}s`, st.x, st.y + 30);
+
+        // 最后 0.75 秒：巨型铆钉钢铁机甲大脚轰然压顶坠落！
+        if (st.timer < 0.75) {
+          const f = Math.max(0, st.timer / 0.75);
+          const footY = st.y + 18 - 520 * f * f;
+          drawMechaFoot(st.x, footY, 1, 1);
+        }
+      } else {
+        // 巨足重重踩实屋顶（裂痕+压扁冲击），驻留 0.45s 后再缓缓抬回高空！
+        const ip = 1 - Math.max(0, st.impactTimer / (st.maxImpact || 0.92));
+        // 屋顶放射状砸裂纹
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - ip * 0.85);
+        ctx.strokeStyle = 'rgba(38, 14, 5, 0.82)';
+        ctx.lineWidth = 3.5;
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(st.x, st.y + 30);
+          ctx.lineTo(st.x + Math.cos(ang) * (72 + (k % 2) * 26), st.y + 30 + Math.sin(ang) * 40);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        let liftY = 0;
+        let sqX = 1;
+        let sqY = 1;
+        if (ip < 0.16) {
+          sqX = 1.12;
+          sqY = 0.88;
+        } else if (ip > 0.5) {
+          const lp = (ip - 0.5) / 0.5;
+          liftY = -520 * lp * lp;
+        }
+        drawMechaFoot(st.x, st.y + 18 + liftY, sqX, sqY);
+      }
       ctx.restore();
     }
 

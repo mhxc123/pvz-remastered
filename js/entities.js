@@ -5056,54 +5056,75 @@ window.PVZ = window.PVZ || {};
 
       for (let i = this.vans.length - 1; i >= 0; i--) {
         const v = this.vans[i];
-        v.timer -= dt;
-        if (v.timer <= 0) {
-          g.shake(0.45, 13);
-          window.PVZ.Audio.sfxBossStomp();
-          g.particles.spawnRing(v.x, v.y, 130, '#ff922b', 10);
-          g.particles.spawnBurst(v.x, v.y, ['#adb5bd', '#ff922b', '#7a5230'], 28, { speedMax: 240 });
-          g.particles.spawnPopup(v.x, v.y - 36, '🚐 房车砸落!!', '#ff6b6b', 1.35);
-          for (let dr = 0; dr <= 1; dr++) {
-            for (let dc = -1; dc <= 1; dc++) {
-              const nr = v.row + dr;
-              const nc = v.col + dc;
-              if (nr >= 0 && nr < g.scene.rows && nc >= 0 && nc < g.scene.cols) {
-                const tile = g.getTile(nr, nc);
-                const dmg = this.isHybrid ? 4500 : 9999;
-                if (tile.armor && !tile.armor.dead) tile.armor.takeDamage(dmg);
-                else if (tile.plant && !tile.plant.dead) tile.plant.takeDamage(dmg);
-                if (!this.isHybrid && tile.carrier && !tile.carrier.dead) tile.carrier.takeDamage(9999);
+        if (!v.impacted) {
+          v.timer -= dt;
+          if (v.timer <= 0) {
+            v.impacted = true;
+            v.impactTimer = 0.85;
+            v.maxImpact = 0.85;
+            g.shake(0.48, 14);
+            if (g.triggerScreenFlash) g.triggerScreenFlash('#ffae42', 0.28, 0.30);
+            window.PVZ.Audio.sfxBossStomp();
+            window.PVZ.Audio.sfxExplosion(false);
+            g.particles.spawnRing(v.x, v.y + 18, 150, '#ff922b', 12);
+            g.particles.spawnBurst(v.x, v.y + 12, ['#df7e4d', '#b85327', '#adb5bd', '#ff922b', '#ffe066'], 36, { speedMax: 280, lift: 120 });
+            g.particles.spawnPopup(v.x, v.y - 42, '🚐 轰隆!! 房车砸落!', '#ff6b6b', 1.35);
+            for (let dr = 0; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                const nr = v.row + dr;
+                const nc = v.col + dc;
+                if (nr >= 0 && nr < g.scene.rows && nc >= 0 && nc < g.scene.cols) {
+                  const tile = g.getTile(nr, nc);
+                  const dmg = this.isHybrid ? 4500 : 9999;
+                  if (tile.armor && !tile.armor.dead) tile.armor.takeDamage(dmg);
+                  else if (tile.plant && !tile.plant.dead) tile.plant.takeDamage(dmg);
+                  if (!this.isHybrid && tile.carrier && !tile.carrier.dead) tile.carrier.takeDamage(9999);
+                }
               }
             }
           }
-          this.vans.splice(i, 1);
+        } else {
+          v.impactTimer -= dt;
+          if (v.impactTimer <= 0) {
+            this.vans.splice(i, 1);
+          }
         }
       }
 
-      // 原版 PvZ1 僵王机甲巨足踩踏结算（2×2 区域重击）
+      // 原版 PvZ1 僵王机甲巨足踩踏结算（2×2 区域重击 + 巨脚驻地升起演出！）
       for (let i = this.stomps.length - 1; i >= 0; i--) {
         const st = this.stomps[i];
-        st.timer -= dt;
-        if (st.timer <= 0) {
-          g.shake(0.42, 12);
-          window.PVZ.Audio.sfxBossStomp();
-          g.particles.spawnRing(st.x, st.y + 20, 125, '#ffd43b', 9);
-          g.particles.spawnBurst(st.x, st.y + 20, ['#868e96', '#ff922b', '#7a5230'], 24, { speedMax: 220 });
-          g.particles.spawnPopup(st.x, st.y - 24, '🦶 巨足重踏!!', '#ffd43b', 1.35);
-          for (let dr = 0; dr <= 1; dr++) {
-            for (let dc = 0; dc <= 1; dc++) {
-              const nr = st.row + dr;
-              const nc = st.col + dc;
-              if (nr >= 0 && nr < g.scene.rows && nc >= 0 && nc < g.scene.cols) {
-                const tile = g.getTile(nr, nc);
-                const dmg = this.isHybrid ? 3600 : 9999;
-                if (tile.armor && !tile.armor.dead) tile.armor.takeDamage(dmg);
-                else if (tile.plant && !tile.plant.dead) tile.plant.takeDamage(dmg);
-                if (!this.isHybrid && tile.carrier && !tile.carrier.dead) tile.carrier.takeDamage(9999);
+        if (!st.impacted) {
+          st.timer -= dt;
+          if (st.timer <= 0) {
+            st.impacted = true;
+            st.impactTimer = 0.92;
+            st.maxImpact = 0.92;
+            g.shake(0.45, 13);
+            if (g.triggerScreenFlash) g.triggerScreenFlash('#ffd43b', 0.24, 0.26);
+            window.PVZ.Audio.sfxBossStomp();
+            g.particles.spawnRing(st.x, st.y + 24, 145, '#ffd43b', 11);
+            g.particles.spawnBurst(st.x, st.y + 24, ['#df7e4d', '#b85327', '#868e96', '#ff922b', '#ffe066'], 32, { speedMax: 260, lift: 110 });
+            g.particles.spawnPopup(st.x, st.y - 36, '🦶 砰!! 巨足重踏!', '#ffd43b', 1.35);
+            for (let dr = 0; dr <= 1; dr++) {
+              for (let dc = 0; dc <= 1; dc++) {
+                const nr = st.row + dr;
+                const nc = st.col + dc;
+                if (nr >= 0 && nr < g.scene.rows && nc >= 0 && nc < g.scene.cols) {
+                  const tile = g.getTile(nr, nc);
+                  const dmg = this.isHybrid ? 3600 : 9999;
+                  if (tile.armor && !tile.armor.dead) tile.armor.takeDamage(dmg);
+                  else if (tile.plant && !tile.plant.dead) tile.plant.takeDamage(dmg);
+                  if (!this.isHybrid && tile.carrier && !tile.carrier.dead) tile.carrier.takeDamage(9999);
+                }
               }
             }
           }
-          this.stomps.splice(i, 1);
+        } else {
+          st.impactTimer -= dt;
+          if (st.impactTimer <= 0) {
+            this.stomps.splice(i, 1);
+          }
         }
       }
 
