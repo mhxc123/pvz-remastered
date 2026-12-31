@@ -6,10 +6,10 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v56',
+    version: 'v57',
     _queue: [],
     _activeLoads: 0,
-    _maxConcurrent: 6
+    _maxConcurrent: 10
   };
 
   const MAP_FILES = {
@@ -39,24 +39,33 @@ window.PVZ = window.PVZ || {};
     }
   };
 
-  WorldArt._startLoadSprite = function (key, src, onDone) {
-    if (this.sprites[key]) {
+  WorldArt._startLoadSprite = function (key, src, onDone, highPriority = false) {
+    const existing = this.sprites[key];
+    if (existing && !existing._failed) {
       if (onDone) onDone();
       return;
     }
     const img = new Image();
     img._failed = false;
+    img._retried = false;
+    if (highPriority) {
+      try { img.fetchPriority = 'high'; } catch (_) { /* ignore */ }
+    }
     const finish = () => {
       if (onDone) { const fn = onDone; onDone = null; fn(); }
     };
     img.onload = () => {
+      img._failed = false;
       finish();
-      if (this._notifyTimer) clearTimeout(this._notifyTimer);
-      this._notifyTimer = setTimeout(() => {
-        if (this.onSpritesReady) this.onSpritesReady();
-      }, 100);
     };
     img.onerror = () => {
+      if (!img._retried) {
+        img._retried = true;
+        setTimeout(() => {
+          img.src = `${src}?v=${this.version}&r=1`;
+        }, 1200);
+        return;
+      }
       img._failed = true;
       finish();
     };
@@ -64,25 +73,44 @@ window.PVZ = window.PVZ || {};
     this.sprites[key] = img;
   };
 
+  WorldArt.prioritizeSprites = function (keys) {
+    if (!Array.isArray(keys)) return;
+    for (const key of keys) {
+      if (this.sprites[key] && !this.sprites[key]._failed) continue;
+      if (key.startsWith('plant_') || key.startsWith('zombie_') || key.startsWith('prop_') || key === 'boss_zomboss') {
+        this._startLoadSprite(key, `assets/sprites/${key}.webp`, null, true);
+      } else if (key.startsWith('rig_')) {
+        this._startLoadSprite(key, `assets/sprites/rig/${key.slice(4)}.webp`, null, true);
+      }
+    }
+  };
+
   WorldArt.preloadAssets = function () {
-    // 1) 高优先级立即加载首页白天地图 + 核心场地道具（仅 7 个请求，手机端秒开绝不堵死连接池！）
+    // 1) 高优先级立即加载：白天地图 + 核心场地道具 + 10 种经典首发僵尸（总计 < 350KB，确保右侧僵尸瞬间出高清图！）
     this.loadMap('day');
     ['prop_tombstone', 'prop_lawnmower', 'prop_poolcleaner', 'prop_vase_brown', 'prop_vase_green', 'boss_zomboss'].forEach((k) => {
-      this._startLoadSprite(k, `assets/sprites/${k}.webp`);
+      this._startLoadSprite(k, `assets/sprites/${k}.webp`, null, true);
+    });
+    ['basic', 'conehead', 'buckethead', 'flag', 'polevaulter', 'newspaper', 'screendoor', 'football', 'zomboni', 'gargantuar'].forEach((zid) => {
+      this._startLoadSprite(`zombie_${zid}`, `assets/sprites/zombie_${zid}.webp`, null, true);
     });
 
-    // 2) 其余地图延时 600ms 加载，全部 152 植物与 40 僵尸走 6 并发温和队列 + 按需即时抢占加载！
+    // 2) 后台温和队列（10 并发 HTTP/2）：其余僵尸最优先 -> 骨骼件 -> 其余地图 -> 植物精灵
     setTimeout(() => {
-      ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
-      const plantIds = window.PVZ.Config.PLANT_ORDER || [];
       const zombieIds = Object.keys(window.PVZ.Config.ZOMBIES || {});
-      plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.webp` }));
-      zombieIds.forEach((id) => this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.webp` }));
+      zombieIds.forEach((id) => {
+        if (!this.sprites[`zombie_${id}`]) {
+          this._queue.push({ key: `zombie_${id}`, src: `assets/sprites/zombie_${id}.webp` });
+        }
+      });
       ['head', 'jaw', 'torso', 'upper_arm', 'forearm', 'thigh', 'shin_foot', 'cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
         this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.webp` });
       });
+      ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
+      const plantIds = window.PVZ.Config.PLANT_ORDER || [];
+      plantIds.forEach((id) => this._queue.push({ key: `plant_${id}`, src: `assets/sprites/plant_${id}.webp` }));
       this._pumpQueue();
-    }, 350);
+    }, 250);
   };
 
   WorldArt.loadSprite = function (key, src) {

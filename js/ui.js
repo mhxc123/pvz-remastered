@@ -33,12 +33,7 @@ window.PVZ = window.PVZ || {};
       this.syncStaticLabels();
       if (window.PVZ.ZenGarden) window.PVZ.ZenGarden.attach(game);
       this.refreshTitleStats();
-      window.PVZ.WorldArt.onSpritesReady = () => {
-        this.portraitCache.clear();
-        if (!this.el['seed-chooser-overlay'].classList.contains('hidden')) this.renderChooserUI(true);
-        if (!this.el['battle-hud'].classList.contains('hidden') && !this.game.useConveyor) this.renderSeedBank();
-        if (!this.el['almanac-modal'].classList.contains('hidden')) this.renderAlmanacGrid();
-      };
+      // 注意：选卡库/卡槽/图鉴均已改用原生 <img> 自动上屏，严禁在后台精灵加载回调里重建 innerHTML（否则会反复打断未下完的图片请求！）
     }
 
     shortPlantName(name) {
@@ -1052,10 +1047,17 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v55';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v57';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
+        if (!img.dataset.retried) {
+          img.dataset.retried = '1';
+          setTimeout(() => {
+            img.src = `assets/sprites/plant_${plantId}.webp?v=${ver}&r=1`;
+          }, 1000);
+          return;
+        }
         img.onerror = null;
         let dataUrl = this.portraitCache.get(plantId);
         if (!dataUrl) {

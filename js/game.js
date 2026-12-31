@@ -1273,6 +1273,9 @@ window.PVZ = window.PVZ || {};
 
       this.previewZombies = [];
       const uniqueTypes = [...new Set(zombiePool)];
+      if (window.PVZ.WorldArt && window.PVZ.WorldArt.prioritizeSprites) {
+        window.PVZ.WorldArt.prioritizeSprites(uniqueTypes.map((t) => `zombie_${t}`));
+      }
       for (let i = 0; i < Math.max(7, uniqueTypes.length + 1); i++) {
         const zType = uniqueTypes[i % uniqueTypes.length];
         const zDef = Config.ZOMBIES[zType];
