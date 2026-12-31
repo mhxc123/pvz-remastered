@@ -6,7 +6,7 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v59',
+    version: 'v60',
     _queue: [],
     _activeLoads: 0,
     _maxConcurrent: 12

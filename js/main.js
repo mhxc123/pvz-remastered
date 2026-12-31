@@ -8,13 +8,21 @@
     const docH = document.documentElement.clientHeight || window.innerHeight;
     const vw = vv ? Math.min(vv.width, docW) : docW;
     const vh = vv ? Math.min(vv.height, docH) : docH;
-    const scale = Math.min(vw / 1280, vh / 720, 1.15);
-    outer.style.width = `${Math.floor(1280 * scale)}px`;
-    outer.style.height = `${Math.floor(720 * scale)}px`;
+    // 取消 1.15 倍缩放上限，1080p/2K/4K 与全屏模式下真正 100% 铺满视口！
+    const scale = Math.min(vw / 1280, vh / 720);
+    const outW = Math.round(1280 * scale);
+    const outH = Math.round(720 * scale);
+    outer.style.width = `${outW}px`;
+    outer.style.height = `${outH}px`;
     inner.style.transform = `scale(${scale})`;
+    const isEdgeToEdge = (vw - outW) <= 4 && (vh - outH) <= 4;
+    outer.style.borderRadius = isEdgeToEdge ? '0' : '';
+    outer.style.boxShadow = isEdgeToEdge ? 'none' : '';
   }
 
   window.addEventListener('resize', fitStage);
+  document.addEventListener('fullscreenchange', () => setTimeout(fitStage, 50));
+  document.addEventListener('webkitfullscreenchange', () => setTimeout(fitStage, 50));
   window.addEventListener('orientationchange', () => {
     setTimeout(fitStage, 80);
     setTimeout(fitStage, 300);
