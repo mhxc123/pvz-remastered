@@ -963,7 +963,11 @@ window.PVZ = window.PVZ || {};
         case 'astral_world_tree': {
           const isTree = this.type === 'astral_world_tree';
           const burstCnt = isTree ? 4 : this.type === 'gold_primal_sun' ? 4 : 3;
-          const amt = this.type === 'sun_pot' ? 50 : 75;
+          const amt = this.type === 'primal_sunflower' ? 40
+            : this.type === 'moonflower' ? 35
+            : this.type === 'sun_pot' ? 40
+            : this.type === 'gold_primal_sun' ? 50
+            : 75;
           for (let i = 0; i < burstCnt; i++) g.spawnSun(this.x + (i - 1) * 26, this.y - 16, amt, true, false);
           if (this.type === 'gold_primal_sun' || isTree) {
             g.spawnCoin(this.x - 16, this.y - 10, 'diamond');
@@ -1181,7 +1185,7 @@ window.PVZ = window.PVZ || {};
           break;
         }
         case 'solar_sage': {
-          for (let i = 0; i < 9; i++) g.spawnSun(this.x + (Math.random() - 0.5) * 120, this.y - 16, 25, true, false);
+          for (let i = 0; i < 6; i++) g.spawnSun(this.x + (Math.random() - 0.5) * 120, this.y - 16, 25, true, false);
           g.particles.spawnRing(this.x, this.y, 420, '#ffe066', 12);
           for (const z of g.zombies) {
             if (!z.dead && !z.charred && !z.hypnotized) {
@@ -1189,7 +1193,7 @@ window.PVZ = window.PVZ || {};
               z.takeDamage(420, { bypassShield: true });
             }
           }
-          g.particles.spawnPopup(this.x, this.y - 48, '☀️ 圣贤普照 +225阳光!!', '#ffe066', 1.45);
+          g.particles.spawnPopup(this.x, this.y - 48, '☀️ 圣贤普照 +150阳光!!', '#ffe066', 1.45);
           break;
         }
         case 'explode_o_vine':
@@ -1448,8 +1452,8 @@ window.PVZ = window.PVZ || {};
             g.particles.spawnBeam(this.x, this.y - 20, victim.x, victim.y - 16, '#ffe066');
             victim.chillTimer = Math.max(victim.chillTimer || 0, 5.5);
             victim.takeDamage(140, { bypassShield: true });
-            g.spawnSun(victim.x, victim.y - 18, 25, true, false);
-            g.particles.spawnPopup(victim.x, victim.y - 46, '✨ 圣光感化 +25☀️', '#ffe066', 1.0);
+            g.spawnSun(victim.x, victim.y - 18, 15, true, true);
+            g.particles.spawnPopup(victim.x, victim.y - 46, '✨ 圣光感化 +15☀️', '#ffe066', 1.0);
           }
         }
       }

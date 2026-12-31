@@ -1905,13 +1905,13 @@ window.PVZ = window.PVZ || {};
     },
     primal_sunflower: {
       id: 'primal_sunflower', name: '原始向日葵', en: 'Primal Sunflower',
-      cost: 75, cooldown: 6.5, hp: 360, sunInterval: 16.5, sunAmount: 75, sunCount: 1,
+      cost: 75, cooldown: 6.5, hp: 360, sunInterval: 16.5, sunAmount: 40, sunCount: 1,
       isHybrid: true, cardStyle: 'hybrid-card',
-      role: '单次75☀️巨型产光',
-      tags: ['每次爆出75阳光大太阳!', '前期发育起飞', '耐久略高于普通葵'],
-      desc: '来自侏罗纪的强悍向日葵，每 16.5 秒直接产出 1 颗价值 75 ☀️ 的巨型原始大阳光！',
-      flavor: '“远古时代的太阳可比现在烫多了，一颗顶三颗！”',
-      pfDesc: '瞬间爆出 3 颗 75 ☀️ 原始巨阳（共 +225 阳光）！'
+      role: '单次40☀️高产向日葵',
+      tags: ['每次产40☀️(原版25经济折算!)', '前期稳定发育', '耐久略高于普通葵'],
+      desc: '来自侏罗纪的强悍向日葵，按一代 25 阳光体系平衡折算，每 16.5 秒产出 1 颗价值 40 ☀️ 的原始大阳光！',
+      flavor: '“远古时代的太阳可比现在烫多了！”',
+      pfDesc: '瞬间爆出 3 颗 40 ☀️ 原始阳光（共 +120 阳光）！'
     },
     primal_wallnut: {
       id: 'primal_wallnut', name: '原始坚果墙', en: 'Primal Wall-nut',
@@ -1965,13 +1965,13 @@ window.PVZ = window.PVZ || {};
     },
     moonflower: {
       id: 'moonflower', name: '月光花', en: 'Moonflower',
-      cost: 50, cooldown: 6.5, hp: 350, sunInterval: 16, sunAmount: 50, sunCount: 1,
+      cost: 50, cooldown: 6.5, hp: 350, sunInterval: 16, sunAmount: 25, sunCount: 1,
       isMoonflower: true, isHybrid: true, cardStyle: 'night-card',
-      role: '产50☀️·3×3暗影增伤光环',
-      tags: ['仅50☀️高产经济花', '3×3暗影/全植物+35%增伤!', '月夜最强团队核心'],
-      desc: '仅需 50 阳光的暗影引擎！每 16 秒产 50 阳光，并持续为周围 3×3 范围内的友方植物提供【暗影增伤光环】加速与增伤！',
+      role: '产25☀️·3×3暗影增伤光环',
+      tags: ['仅50☀️产光+团队光环', '3×3暗影/全植物+35%增伤!', '月夜最强团队核心'],
+      desc: '仅需 50 阳光的暗影引擎！每 16 秒产 25 阳光，并持续为周围 3×3 范围内的友方植物提供【暗影增伤光环】加速与增伤！',
       flavor: '“在月光笼罩的格子里，每一株植物都觉醒了暗影潜能。”',
-      pfDesc: '展开暗影护盾并瞬间产出 150 阳光，治愈周围 3×3 植物！'
+      pfDesc: '展开暗影护盾并瞬间产出 105 阳光，治愈周围 3×3 植物！'
     },
     dusk_lobber: {
       id: 'dusk_lobber', name: '幽暮投手', en: 'Dusk Lobber',
@@ -2115,7 +2115,7 @@ window.PVZ = window.PVZ || {};
     },
     gold_primal_sun: {
       id: 'gold_primal_sun', name: '黄金原始葵', en: 'Golden Primal Sun',
-      cost: 225, cooldown: 14, hp: 1800, sunInterval: 13.5, sunAmount: 100, sunCount: 1, dropsCoins: true,
+      cost: 225, cooldown: 14, hp: 1800, sunInterval: 13.5, sunAmount: 60, sunCount: 1, dropsCoins: true,
       isHybrid: true, cardStyle: 'hybrid-card',
       role: '100☀️巨阳+金币+1800金盾',
       tags: ['单次直爆100☀️+金币!', '自带1800黄金护甲', '经济无忧终极后勤'],
@@ -2268,13 +2268,13 @@ window.PVZ = window.PVZ || {};
     },
     solar_sage: {
       id: 'solar_sage', name: '向日圣贤', en: 'Solar Sage',
-      cost: 75, cooldown: 10, hp: 420, sunInterval: 14, sunAmount: 50,
+      cost: 75, cooldown: 10, hp: 420, sunInterval: 14, sunAmount: 25,
       isSolarSage: true, isHybrid: true, cardStyle: 'hybrid-card',
-      role: 'PvZ2·圣光感化+产50阳光',
-      tags: ['产50☀️+周期圣光感化僵尸!', '被感化敌军减速且爆25阳光', '超值经济辅助双绝'],
-      desc: '散发慈悲圣光的向日贤者！稳定产出 50 阳光，并每隔 5 秒释放圣光洗礼前方僵尸，使其减速、受损并掉落额外阳光！',
+      role: 'PvZ2·圣光感化+产25阳光',
+      tags: ['产25☀️+周期圣光感化僵尸!', '被感化敌军减速且爆15阳光', '经济辅助双绝'],
+      desc: '散发慈悲圣光的向日贤者！稳定产出 25 阳光，并每隔 5 秒释放圣光洗礼前方僵尸，使其减速、受损并掉落额外 15 阳光！',
       flavor: '“放下脑子，立地成阳——善哉善哉！”',
-      pfDesc: '绽放全屏圣洁金光，瞬间产出 225 阳光并洗礼全场所有僵尸！'
+      pfDesc: '绽放全屏圣洁金光，瞬间产出 150 阳光并洗礼全场所有僵尸！'
     },
     explode_o_vine: {
       id: 'explode_o_vine', name: '爆裂藤蔓', en: 'Explode-o-Vine',
