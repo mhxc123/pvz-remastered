@@ -2849,27 +2849,27 @@ window.PVZ = window.PVZ || {};
       this.screenFlash = { color, alpha, timer: duration, duration };
     }
 
-    tryCollectAt(worldX, worldY) {
-      // 1. 能量豆（宽容半径 52px）
+    tryCollectAt(worldX, worldY, touchBonus = 0) {
+      // 1. 能量豆（宽容半径 52px，触屏额外 +14px）
       for (const d of this.pfDrops) {
-        if (!d.collecting && Math.hypot(worldX - d.x, worldY - d.y) < 52) {
+        if (!d.collecting && Math.hypot(worldX - d.x, worldY - d.y) < 52 + touchBonus) {
           d.collecting = true;
           Audio.sfxPlantFood();
           return true;
         }
       }
-      // 2. 阳光（宽容半径 56px）
+      // 2. 阳光（宽容半径 56px，触屏额外 +14px）
       for (const s of this.suns) {
-        if (!s.collecting && Math.hypot(worldX - s.x, worldY - s.y) < 56) {
+        if (!s.collecting && Math.hypot(worldX - s.x, worldY - s.y) < 56 + touchBonus) {
           s.collecting = true;
           Audio.sfxSun();
           this.particles.spawnBurst(s.x, s.y, ['#fff3bf', '#ffd43b'], 8, { speedMax: 110, gravity: 40 });
           return true;
         }
       }
-      // 3. 金币与钻石（宽容半径 48px）
+      // 3. 金币与钻石（宽容半径 48px，触屏额外 +14px）
       for (const c of this.coins) {
-        if (!c.collecting && Math.hypot(worldX - c.x, worldY - c.y) < 48) {
+        if (!c.collecting && Math.hypot(worldX - c.x, worldY - c.y) < 48 + touchBonus) {
           c.collecting = true;
           Audio.sfxCoin(c.kind === 'diamond');
           this.particles.spawnPopup(c.x, c.y - 16, `+${c.value}🪙`, '#ffe066', 0.85);
@@ -2887,7 +2887,10 @@ window.PVZ = window.PVZ || {};
         return { x, y, worldX: x + this.cameraX, worldY: y };
       };
 
-      this.canvas.addEventListener('mousemove', (e) => {
+      // 移动端首次任意触摸立即解锁 WebAudio 音效上下文
+      window.addEventListener('pointerdown', () => Audio.ensureContext(), { passive: true });
+
+      const handlePointerMove = (e) => {
         const p = toCanvasPos(e);
         this.mouse.x = p.x;
         this.mouse.y = p.y;
@@ -2899,9 +2902,10 @@ window.PVZ = window.PVZ || {};
           return;
         }
 
-        // 按住鼠标滑过阳光/金币也可一键扫光！
+        // 按住鼠标/手指滑过阳光/金币一键扫光！
+        const touchBonus = e.pointerType === 'touch' ? 14 : 0;
         if (this.mouse.down && !this.selectedPlant && !this.shovelActive && !this.pfActive) {
-          this.tryCollectAt(p.worldX, p.worldY);
+          this.tryCollectAt(p.worldX, p.worldY, touchBonus);
         }
 
         const cell = this.worldToCell(p.worldX, p.worldY);
@@ -2911,9 +2915,16 @@ window.PVZ = window.PVZ || {};
         } else {
           this.hoverCell = null;
         }
+      };
+
+      // 监听 window pointermove 以支持从顶部卡槽直接单指拖拽植物到草坪实时预览！
+      window.addEventListener('pointermove', (e) => {
+        if (e.target === this.canvas || this.draggingFromCard || this.mouse.down) {
+          handlePointerMove(e);
+        }
       });
 
-      this.canvas.addEventListener('mousedown', (e) => {
+      this.canvas.addEventListener('pointerdown', (e) => {
         Audio.ensureContext();
         this.mouse.down = true;
         if (e.button === 2) {
@@ -2922,9 +2933,14 @@ window.PVZ = window.PVZ || {};
         }
         if (this.state !== 'playing') return;
         const pos = toCanvasPos(e);
+        this.mouse.x = pos.x;
+        this.mouse.y = pos.y;
+        this.mouse.worldX = pos.worldX;
+        this.mouse.worldY = pos.worldY;
+        const touchBonus = e.pointerType === 'touch' ? 14 : 0;
         const holdingAction = !!(this.aimingCob || this.pfActive || this.shovelActive || this.selectedPlant);
         // 空手状态先捡阳光/金币/能量豆；持握植物/核弹准星/铲子/能量豆时绝不被银币阳光劫持救急操作！
-        if (!holdingAction && this.tryCollectAt(pos.worldX, pos.worldY)) return;
+        if (!holdingAction && this.tryCollectAt(pos.worldX, pos.worldY, touchBonus)) return;
 
         const cell = this.worldToCell(pos.worldX, pos.worldY);
         const row = cell ? cell.row : -1;
@@ -2963,15 +2979,20 @@ window.PVZ = window.PVZ || {};
         }
       });
 
-      window.addEventListener('mouseup', (e) => {
+      const handlePointerUp = (e) => {
         this.mouse.down = false;
-        // 支持从卡槽拖拽至草坪松手即种植！
+        // 支持从卡槽鼠标/单指拖拽至草坪松手即种植！
         if (this.state === 'playing' && this.draggingFromCard && this.selectedPlant) {
           this.draggingFromCard = false;
           const pos = toCanvasPos(e);
           const cell = this.worldToCell(pos.worldX, pos.worldY);
           if (cell) this.tryPlantAt(cell.row, cell.col);
         }
+      };
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', () => {
+        this.mouse.down = false;
+        this.draggingFromCard = false;
       });
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 

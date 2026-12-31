@@ -2123,3 +2123,60 @@ html, body {
   pointer-events: none;
   letter-spacing: 0.3px;
 }
+
+/* ==================== 手机端触控防误触与横屏引导 ==================== */
+html, body, #app, #stage-outer, #game-canvas, #seed-bank, #conveyor-belt, #tool-rack {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#plant-warehouse, #almanac-grid, .modal-scroll, .shop-grid, .ach-grid, .recipe-list {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+#portrait-hint {
+  display: none;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  #portrait-hint:not(.dismissed) {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(12, 18, 10, 0.72);
+    backdrop-filter: blur(4px);
+    padding: 20px;
+  }
+}
+.portrait-hint-card {
+  max-width: 300px;
+  width: 100%;
+  background: linear-gradient(180deg, #f7ecd2 0%, #e9d6ad 100%);
+  border: 3px solid #6b4220;
+  border-radius: 18px;
+  padding: 20px 18px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: #3d220a;
+}
+.portrait-hint-icon {
+  font-size: 40px;
+  margin-bottom: 6px;
+}
+.portrait-hint-title {
+  font-size: 18px;
+  font-weight: 900;
+  margin-bottom: 6px;
+}
+.portrait-hint-desc {
+  font-size: 13px;
+  color: #644120;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}

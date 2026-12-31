@@ -1306,8 +1306,9 @@ window.PVZ = window.PVZ || {};
           mask.style.height = '0%';
 
           card.append(key, icon, name, cost, mask);
-          card.addEventListener('mousedown', (e) => {
+          card.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
+            e.preventDefault();
             this.selectDeckCard(mCard.id);
             if (this.game.selectedPlant === mCard.id) this.game.draggingFromCard = true;
           });
@@ -1345,8 +1346,9 @@ window.PVZ = window.PVZ || {};
           mask.style.height = '0%';
 
           card.append(key, c, name, cost, mask);
-          card.addEventListener('mousedown', (e) => {
+          card.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
+            e.preventDefault();
             this.selectDeckCard(zCard.id);
             if (this.game.selectedPlant === zCard.id) this.game.draggingFromCard = true;
           });
@@ -1382,8 +1384,9 @@ window.PVZ = window.PVZ || {};
         mask.style.height = '0%';
 
         card.append(key, portrait, name, cost, mask);
-        card.addEventListener('mousedown', (e) => {
+        card.addEventListener('pointerdown', (e) => {
           if (e.button !== 0) return;
+          e.preventDefault();
           this.selectDeckCard(pid);
           if (this.game.selectedPlant === pid) this.game.draggingFromCard = true;
         });
@@ -1422,8 +1425,9 @@ window.PVZ = window.PVZ || {};
           free.className = 'seed-card-cost';
           free.textContent = isExplode ? '核爆' : '免费';
           card.append(name, free);
-          card.addEventListener('mousedown', (e) => {
+          card.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
+            e.preventDefault();
             this.selectConveyorCard(c);
             if (this.game.selectedPlant === c.plantId) this.game.draggingFromCard = true;
           });

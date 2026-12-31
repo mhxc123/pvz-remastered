@@ -3,8 +3,9 @@
     const outer = document.getElementById('stage-outer');
     const inner = document.getElementById('stage-inner');
     if (!outer || !inner) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vv = window.visualViewport;
+    const vw = vv ? vv.width : window.innerWidth;
+    const vh = vv ? vv.height : window.innerHeight;
     const scale = Math.min(vw / 1280, vh / 720, 1.15);
     outer.style.width = `${Math.floor(1280 * scale)}px`;
     outer.style.height = `${Math.floor(720 * scale)}px`;
@@ -12,6 +13,8 @@
   }
 
   window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
   window.addEventListener('DOMContentLoaded', () => {
     fitStage();
     const canvas = document.getElementById('game-canvas');
