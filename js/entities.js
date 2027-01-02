@@ -184,6 +184,9 @@ window.PVZ = window.PVZ || {};
           g.particles.spawnPopup(this.x, this.y - 40, '💥 爆裂藤蔓二次核爆!!', '#ff922b', 1.35);
         }
         this.dead = true;
+        if (attacker && !attacker.isBoss && !attacker.def.isVehicle && !this.def.instant) {
+          window.PVZ.Audio.sfxGulp();
+        }
         g.particles.spawnBurst(this.x, this.y, ['#7be240', '#4fa828', '#8d5524'], 10, { shape: 'leaf' });
         // 火爆坚果亡语：整行火爆辣椒烈焰清场！
         if (this.type === 'flamewallnut') {
@@ -1358,6 +1361,9 @@ window.PVZ = window.PVZ || {};
     update(dt) {
       if (this.dead) return;
       this.scale = Math.min(1, this.scale + dt * 5.2);
+      if (this.jumpHeight > 0 && this.squashState !== 'leap') {
+        this.jumpHeight = Math.max(0, this.jumpHeight - dt * 95);
+      }
       if (this.hitFlash > 0) this.hitFlash -= dt;
       if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 5.5);
       if (this.umbrellaBounce > 0) this.umbrellaBounce = Math.max(0, this.umbrellaBounce - dt * 2.6);
@@ -1402,7 +1408,7 @@ window.PVZ = window.PVZ || {};
           } else if (this.type === 'threepeater') {
             const angles = [-0.26, -0.12, 0, 0.12, 0.26];
             const ang = angles[this.pfBurstLeft % angles.length];
-            g.spawnProjectile(this.x + 22, this.y - 12, this.row, 'pea', 28, { vy: Math.sin(ang) * 260 });
+            g.spawnProjectile(this.x + 22, this.y - 12, this.row, 'pea', 28, { vy: Math.sin(ang) * 260, startCol: this.col });
           } else {
             const kind = (this.type === 'snowpea' || this.type === 'icepea_double') ? 'ice' : this.type === 'puffshroom' ? 'spore' : 'pea';
             g.spawnProjectile(
@@ -1411,7 +1417,7 @@ window.PVZ = window.PVZ || {};
               this.row,
               kind,
               isLastBig ? 260 : 28,
-              { radius: isLastBig ? 18 : 9, speed: 540 }
+              { radius: isLastBig ? 18 : 9, speed: 540, startCol: this.col }
             );
           }
           if (this.pfBurstLeft % 3 === 0) window.PVZ.Audio.sfxShoot(this.type === 'snowpea' ? 'ice' : 'pea');
@@ -1774,7 +1780,7 @@ window.PVZ = window.PVZ || {};
         this.swell = 1 - Math.max(0, this.fuseTimer / 0.56);
         if (this.fuseTimer <= 0) {
           this.dead = true;
-          window.PVZ.Audio.sfxExplosion(true);
+          window.PVZ.Audio.sfxJalapeno();
           g.shake(0.42, 11);
           if (g.triggerScreenFlash) g.triggerScreenFlash('#ff5722', 0.30, 0.38);
           const xStart = g.scene.gridLeft;
@@ -1784,7 +1790,7 @@ window.PVZ = window.PVZ || {};
           for (const z of g.zombies) {
             if (z.dead || z.charred || z.hypnotized || !g.isZombieOnLawn(z)) continue;
             if (z.row === this.row) {
-              z.takeDamage(this.def.damage, { bypassShield: true, char: true });
+              z.takeDamage(this.def.damage, { bypassShield: true, char: true, unfreeze: true });
             }
           }
           g.destroyGravesInRow(this.row);
@@ -1845,7 +1851,7 @@ window.PVZ = window.PVZ || {};
           for (const z of g.zombies) {
             if (z.dead || z.charred || z.hypnotized || !g.isZombieOnLawn(z)) continue;
             z.freezeTimer = z.def.isVehicle ? 1.5 : 4.5;
-            z.chillTimer = 11.0;
+            z.chillTimer = Math.max(z.chillTimer || 0, 16.0);
             z.takeDamage(this.def.damage, { bypassShield: true, silent: true });
             g.particles.spawnBurst(z.x, z.y - 12, ['#e7f5ff', '#74c0fc', '#339af0'], 8, { speedMax: 120 });
           }
@@ -2012,8 +2018,11 @@ window.PVZ = window.PVZ || {};
             this.fireTimer = 0;
             this.recoil = 0.72;
             window.PVZ.Audio.sfxFume();
-            for (let fx = this.x + 28; fx < maxX; fx += 34) {
-              g.particles.spawnBurst(fx, this.y - 6, ['#e599f7', '#ae3ec9', '#f3d9fa'], 2, { speedMax: 85, gravity: 10 });
+            for (let fx = this.x + 28; fx < maxX; fx += 30) {
+              const spread = 6 + ((fx - this.x) / Math.max(1, maxX - this.x)) * 18;
+              g.particles.spawnBurst(fx, this.y - 6 + (Math.random() - 0.5) * spread, ['#e599f7', '#cc5de8', '#ae3ec9', '#f3d9fa'], 4, {
+                angleMin: -0.35, angleMax: 0.35, speedMin: 55, speedMax: 145, gravity: -18, sizeMin: 4, sizeMax: 10, lifeMax: 0.42
+              });
             }
             targets.forEach((z, idx) => z.takeDamage(this.def.damage, { bypassShield: true, silent: idx > 0 }));
           }
@@ -2028,7 +2037,8 @@ window.PVZ = window.PVZ || {};
         const isGalaxy = this.type === 'galaxy_starfruit';
         this.fireTimer += dt;
         if (this.fireTimer >= this.def.fireRate) {
-          const hasAny = g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.x < 1240);
+          const canHitAir = isIce || isFire || isGalaxy;
+          const hasAny = g.zombies.some((z) => !z.dead && !z.charred && !z.hypnotized && z.x < 1240 && (canHitAir || !z.hasBalloon));
           if (hasAny) {
             this.fireTimer = 0;
             this.recoil = 0.65;
@@ -3100,6 +3110,7 @@ window.PVZ = window.PVZ || {};
           const targetY = g.cellCenter(lane, this.col).y - 16;
           g.spawnProjectile(this.x + 24, this.y - 16, lane, 'pea', this.def.damage, { targetY, startCol: this.col });
         });
+        g.particles.spawnMuzzleFlash(this.x + 26, this.y - 16, '#d8ff85');
         window.PVZ.Audio.sfxShoot('pea');
       } else if (this.type === 'snowpea') {
         g.spawnProjectile(this.x + 26, this.y - 16, this.row, 'ice', this.def.damage, { startCol: this.col });
@@ -3288,9 +3299,6 @@ window.PVZ = window.PVZ || {};
       }
       const g = this.game;
 
-      if (opts.chill && !opts.unfreeze && !this.def.isVehicle) {
-        this.chillTimer = 6.5;
-      }
       if (opts.unfreeze) {
         if (this.freezeTimer > 0) {
           g.particles.spawnBurst(this.x, this.y - 12, ['#ffffff', '#e7f5ff', '#dee2e6'], 8, { speedMax: 95, lift: 70, gravity: -40 });
@@ -3301,8 +3309,10 @@ window.PVZ = window.PVZ || {};
 
       let remaining = amount;
       let hitArmorType = null;
+      let shieldBlocked = false;
 
       if (this.shieldHp > 0 && !opts.bypassShield) {
+        const prevShieldRatio = this.maxShieldHp > 0 ? (this.shieldHp / this.maxShieldHp) : 1;
         hitArmorType = this.def.shieldType;
         // 激光护盾机甲：正面非穿透子弹受 50% 能量盾减伤！
         if (hitArmorType === 'energy') {
@@ -3312,6 +3322,16 @@ window.PVZ = window.PVZ || {};
         const absorbed = Math.min(this.shieldHp, remaining);
         this.shieldHp -= absorbed;
         remaining -= absorbed;
+        if (remaining <= 0 && (hitArmorType === 'door' || hitArmorType === 'ladder' || hitArmorType === 'newspaper')) {
+          shieldBlocked = true;
+        }
+        if (this.shieldHp > 0 && this.maxShieldHp > 0) {
+          const newRatio = this.shieldHp / this.maxShieldHp;
+          if ((prevShieldRatio >= 0.66 && newRatio < 0.66) || (prevShieldRatio >= 0.33 && newRatio < 0.33)) {
+            const chipCols = hitArmorType === 'newspaper' ? ['#f8f9fa', '#dee2e6'] : ['#ced4da', '#868e96', '#ffe066'];
+            g.particles.spawnBurst(this.x - 16, this.y - 12, chipCols, 7, { speedMax: 120, lift: 60, shape: 'rect' });
+          }
+        }
 
         if (this.shieldHp <= 0) {
           if (hitArmorType === 'energy') {
@@ -3320,6 +3340,10 @@ window.PVZ = window.PVZ || {};
           } else if (hitArmorType === 'door') {
             g.particles.spawnDebris(this.x - 16, this.y - 12, this.y + 32, 'door');
             window.PVZ.Audio.sfxArmorBreak('door');
+          } else if (hitArmorType === 'ladder') {
+            this.hasLadder = false;
+            g.particles.spawnDebris(this.x - 16, this.y - 12, this.y + 32, 'ladder');
+            window.PVZ.Audio.sfxArmorBreak('ladder');
           } else {
             g.particles.spawnDebris(this.x - 18, this.y - 14, this.y + 32, 'paper');
             g.particles.spawnBurst(this.x - 16, this.y - 10, ['#f8f9fa', '#dee2e6'], 14, { shape: 'rect' });
@@ -3336,11 +3360,24 @@ window.PVZ = window.PVZ || {};
         }
       }
 
+      // 原版 PvZ1 寒冰边界：完整铁门/铁梯/报纸挡住直射寒冰豌豆时不附加减速（穿透/抛投/寒冰菇可绕过）
+      if (opts.chill && !opts.unfreeze && !this.def.isVehicle && !shieldBlocked) {
+        this.chillTimer = Math.max(this.chillTimer || 0, 10.0);
+      }
+
       if (remaining > 0 && this.armorHp > 0 && !opts.char) {
+        const prevArmorRatio = this.maxArmorHp > 0 ? (this.armorHp / this.maxArmorHp) : 1;
         hitArmorType = this.def.armorType;
         const absorbed = Math.min(this.armorHp, remaining);
         this.armorHp -= absorbed;
         remaining -= absorbed;
+        if (this.armorHp > 0 && this.maxArmorHp > 0) {
+          const newRatio = this.armorHp / this.maxArmorHp;
+          if ((prevArmorRatio >= 0.66 && newRatio < 0.66) || (prevArmorRatio >= 0.33 && newRatio < 0.33)) {
+            const chipCols = hitArmorType === 'cone' ? ['#fd7e14', '#ffa94d'] : hitArmorType === 'helmet' ? ['#c92a2a', '#f8f9fa'] : ['#ced4da', '#868e96'];
+            g.particles.spawnBurst(this.x, this.y - 38, chipCols, 7, { speedMax: 120, lift: 75, shape: 'rect' });
+          }
+        }
         if (this.armorHp <= 0) {
           g.particles.spawnDebris(this.x, this.y - 38, this.y + 32, this.def.armorType);
           window.PVZ.Audio.sfxArmorBreak(this.def.armorType || 'cone');
@@ -3355,7 +3392,8 @@ window.PVZ = window.PVZ || {};
       }
 
       if (!opts.silent) {
-        window.PVZ.Audio.sfxHit(hitArmorType);
+        const sfxMaterial = hitArmorType || (this.def.isVehicle ? 'vehicle' : null);
+        window.PVZ.Audio.sfxHit(sfxMaterial, opts.hitElement || null);
       }
 
       // 半血断臂物理掉落效果
@@ -3363,6 +3401,7 @@ window.PVZ = window.PVZ || {};
         this.armLost = true;
         g.particles.spawnDebris(this.x - 14, this.y - 10, this.y + 32, 'arm');
         g.particles.spawnBurst(this.x - 12, this.y - 8, ['#8fa876', '#5e4c3e', '#d8e2dc'], 6, { speedMax: 85, lift: 40 });
+        window.PVZ.Audio.sfxArmorBreak('arm');
       }
 
       // 虚空行者僵尸：血量首次跌破 55% 瞬间向左侧虚空闪现 165px！
@@ -3396,7 +3435,7 @@ window.PVZ = window.PVZ || {};
       if (this.hp <= 0) {
         if (opts.char) {
           this.charred = true;
-          this.charTimer = 0.85;
+          this.charTimer = 1.05;
           this.onDeathDrop();
         } else {
           this.instantKill('normal');
@@ -3530,6 +3569,11 @@ window.PVZ = window.PVZ || {};
       }
       if (this.charred) {
         this.charTimer -= dt;
+        if (this.charTimer < 0.52 && Math.random() < dt * 16) {
+          g.particles.spawnBurst(this.x + (Math.random() - 0.5) * 26, this.y - 10 + (Math.random() - 0.5) * 32, ['#212529', '#495057', '#868e96'], 1, {
+            speedMin: 12, speedMax: 45, gravity: 55, sizeMin: 2.5, sizeMax: 5.5, shape: 'rect', lifeMax: 0.45
+          });
+        }
         if (this.charTimer <= 0) this.dead = true;
         return;
       }
@@ -3827,7 +3871,7 @@ window.PVZ = window.PVZ || {};
             }
           }
         }
-        this.x -= this.speed * dt;
+        this.x -= this.speed * slowFactor * dt;
         this.checkMowerAndHouse();
         return;
       }
@@ -4478,6 +4522,20 @@ window.PVZ = window.PVZ || {};
         this.y += (this.targetY - this.y) * Math.min(1, dt * 11);
       }
 
+      // 寒冰豌豆霜雾尾迹 & 火焰豌豆火星尾迹（自动遵循 Perf.liteMode 粒子档位）
+      const isLite = !!(window.PVZ.Perf && window.PVZ.Perf.liteMode);
+      if (!isLite) {
+        if (this.kind === 'ice' && Math.random() < dt * 18) {
+          g.particles.spawnBurst(this.x - 6, this.y + (Math.random() - 0.5) * 6, ['#e7f5ff', '#a5f3fc'], 1, {
+            speedMin: 8, speedMax: 28, gravity: 10, sizeMin: 2, sizeMax: 3.5, shape: 'rect', lifeMax: 0.24
+          });
+        } else if ((this.kind === 'fire' || this.kind === 'bluefire') && Math.random() < dt * 24) {
+          g.particles.spawnBurst(this.x - 8, this.y + (Math.random() - 0.5) * 6, this.kind === 'bluefire' ? ['#74c0fc', '#e0f2fe'] : ['#ff922b', '#ffe066'], 1, {
+            speedMin: 12, speedMax: 42, gravity: -28, sizeMin: 2, sizeMax: 4.2, lifeMax: 0.22
+          });
+        }
+      }
+
       if (this.x > this.maxX || this.x < 160 || this.y < 60 || this.y > 710) {
         this.dead = true;
         return;
@@ -4538,7 +4596,7 @@ window.PVZ = window.PVZ || {};
           const isIce = this.kind === 'ice' || this.kind === 'pokra_spear';
           const isCherry = this.kind === 'cherry_pea';
 
-          z.takeDamage(this.damage, { chill: isIce, unfreeze: isFire || isCherry });
+          z.takeDamage(this.damage, { chill: isIce, unfreeze: isFire || isCherry, hitElement: isIce ? 'ice' : (isFire ? 'fire' : null) });
           // 原始豌豆重石击退 + 眩晕！
           if (this.knockbackChance > 0 && Math.random() < this.knockbackChance && !z.def.isVehicle && !z.def.immuneKnockback) {
             z.x = Math.min(1220, z.x + (z.isBoss ? 22 : 52));
@@ -4584,9 +4642,10 @@ window.PVZ = window.PVZ || {};
                 other.takeDamage(splashDmg, { bypassShield: true, unfreeze: true, silent: true });
               }
             }
-            g.particles.spawnBurst(this.x, this.y, this.kind === 'bluefire' ? ['#74c0fc', '#e0f2fe'] : ['#ff922b', '#ff4d2e', '#ffd43b'], 10);
+            g.particles.spawnRing(this.x, this.y, 44, this.kind === 'bluefire' ? '#74c0fc' : '#ff922b', 3.5);
+            g.particles.spawnBurst(this.x, this.y, this.kind === 'bluefire' ? ['#74c0fc', '#e0f2fe', '#ffffff'] : ['#ff922b', '#ff4d2e', '#ffd43b'], 11, { speedMax: 155, lift: 50 });
           } else if (isIce) {
-            g.particles.spawnBurst(this.x, this.y, ['#a5f3fc', '#38bdf8', '#ffffff'], 8);
+            g.particles.spawnBurst(this.x, this.y, ['#e7f5ff', '#a5f3fc', '#38bdf8', '#ffffff'], 9, { shape: 'rect', speedMax: 145, lift: 55, sizeMin: 3, sizeMax: 6.5 });
           } else if (this.kind === 'meatball') {
             g.particles.spawnBurst(this.x, this.y, ['#c92a2a', '#d9480f', '#ffe066'], 10);
           } else if (this.kind === 'spore') {
@@ -4821,6 +4880,8 @@ window.PVZ = window.PVZ || {};
             target.butterTimer = 4.2;
             g.particles.spawnPopup(target.x, target.y - 52, '🧈 定身!', '#ffe066', 0.95);
           }
+        } else if (g.zomboss && !g.zomboss.dead && this.x > g.zomboss.x - 130) {
+          g.zomboss.takeDamage(this.damage * (g.zomboss.headDown ? 1.85 : 0.9));
         }
         g.particles.spawnBurst(this.x, this.y, ['#fff3bf', '#ffd43b'], isButter ? 12 : 6);
         return;

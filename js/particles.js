@@ -404,6 +404,16 @@ window.PVZ = window.PVZ || {};
           ctx.lineWidth = 2.5;
           ctx.fillRect(-8, -22, 16, 44);
           ctx.strokeRect(-8, -22, 16, 44);
+        } else if (d.kind === 'ladder') {
+          ctx.strokeStyle = '#ced4da';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-8, -22); ctx.lineTo(-8, 22);
+          ctx.moveTo(8, -22); ctx.lineTo(8, 22);
+          for (let ry = -16; ry <= 16; ry += 8) {
+            ctx.moveTo(-8, ry); ctx.lineTo(8, ry);
+          }
+          ctx.stroke();
         }
         ctx.restore();
       }

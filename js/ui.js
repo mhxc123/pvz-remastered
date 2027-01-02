@@ -1075,7 +1075,7 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v62';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v63';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
@@ -1103,6 +1103,28 @@ window.PVZ = window.PVZ || {};
       return img;
     }
 
+    animateCardFly(fromRect, targetEl) {
+      if (!fromRect || !targetEl || fromRect.width <= 0) return;
+      const toRect = targetEl.getBoundingClientRect();
+      if (toRect.width <= 0) return;
+      const clone = targetEl.cloneNode(true);
+      clone.classList.add('flying-seed-card');
+      clone.style.left = `${fromRect.left}px`;
+      clone.style.top = `${fromRect.top}px`;
+      clone.style.width = `${fromRect.width}px`;
+      clone.style.height = `${fromRect.height}px`;
+      document.body.appendChild(clone);
+      const dx = toRect.left - fromRect.left;
+      const dy = toRect.top - fromRect.top;
+      const sx = toRect.width / Math.max(1, fromRect.width);
+      const sy = toRect.height / Math.max(1, fromRect.height);
+      requestAnimationFrame(() => {
+        clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        clone.style.opacity = '0.96';
+      });
+      setTimeout(() => clone.remove(), 250);
+    }
+
     renderChooserUI(rebuildWarehouse = false) {
       const maxSlots = this.game.getMaxSlots();
       this.el['selected-count'].textContent = this.pickedDeck.length;
@@ -1121,6 +1143,7 @@ window.PVZ = window.PVZ || {};
           const def = Config.PLANTS[pid];
           const card = document.createElement('div');
           card.className = `seed-card ${def.cardStyle || ''}`;
+          card.dataset.pid = pid;
           card.title = `${def.name} (${def.cost}☀️)`;
           card.appendChild(this.createPlantCardCanvas(pid, 52, 42));
           const n = document.createElement('div');
@@ -1131,8 +1154,12 @@ window.PVZ = window.PVZ || {};
           cost.textContent = def.cost;
           card.append(n, cost);
           card.addEventListener('click', () => {
+            const fromRect = card.getBoundingClientRect();
+            Audio.sfxSeedLift();
             this.pickedDeck = this.pickedDeck.filter((id) => id !== pid);
             this.renderChooserUI(false);
+            const whTarget = this.el['plant-warehouse'].querySelector(`.seed-card[data-pid="${pid}"]`);
+            if (whTarget) this.animateCardFly(fromRect, whTarget);
           });
           chosenWrap.appendChild(card);
         }
@@ -1202,13 +1229,24 @@ window.PVZ = window.PVZ || {};
         });
         card.addEventListener('click', () => {
           if (!unlocked) return;
+          const fromRect = card.getBoundingClientRect();
           const nowPicked = this.pickedDeck.includes(pid);
           if (nowPicked) {
+            const slotEl = this.el['chosen-slots'].querySelector(`.seed-card[data-pid="${pid}"]`);
+            const slotRect = slotEl ? slotEl.getBoundingClientRect() : null;
+            Audio.sfxSeedLift();
             this.pickedDeck = this.pickedDeck.filter((id) => id !== pid);
+            this.renderChooserUI(false);
+            if (slotRect) this.animateCardFly(slotRect, card);
           } else if (this.pickedDeck.length < maxSlots) {
+            Audio.sfxSeedLift();
             this.pickedDeck.push(pid);
+            this.renderChooserUI(false);
+            const targetSlot = this.el['chosen-slots'].querySelector(`.seed-card[data-pid="${pid}"]`);
+            if (targetSlot) this.animateCardFly(fromRect, targetSlot);
+          } else {
+            Audio.sfxError();
           }
-          this.renderChooserUI(false);
         });
         wh.appendChild(card);
       });
@@ -1494,29 +1532,41 @@ window.PVZ = window.PVZ || {};
       this.renderConveyorBelt();
     }
 
+    flashSunError() {
+      Audio.sfxError();
+      const sc = document.getElementById('sun-counter');
+      if (sc) {
+        sc.classList.remove('sun-error');
+        void sc.offsetWidth;
+        sc.classList.add('sun-error');
+      }
+    }
+
     selectDeckCard(pid) {
       if (this.game.state !== 'playing') return;
       if (this.game.mode === 'mystery' && window.PVZ.Fusion) {
         const mc = window.PVZ.Fusion.MYSTERY_CARDS.find((c) => c.id === pid);
         if (!mc || this.game.sun < mc.cost) {
-          Audio.sfxError();
+          this.flashSunError();
           return;
         }
         this.game.shovelActive = false;
         this.game.pfActive = false;
         this.game.selectedPlant = this.game.selectedPlant === pid ? null : pid;
+        if (this.game.selectedPlant) Audio.sfxSeedLift();
         this.updateHUD();
         return;
       }
       if (this.game.mode === 'izombie') {
         const zc = Config.IZOMBIE_CARDS.find((c) => c.id === pid);
         if (!zc || this.game.sun < zc.cost) {
-          Audio.sfxError();
+          this.flashSunError();
           return;
         }
         this.game.shovelActive = false;
         this.game.pfActive = false;
         this.game.selectedPlant = this.game.selectedPlant === pid ? null : pid;
+        if (this.game.selectedPlant) Audio.sfxSeedLift();
         this.updateHUD();
         return;
       }
@@ -1524,13 +1574,7 @@ window.PVZ = window.PVZ || {};
       const sbInf = this.game.mode === 'sandbox' && this.game.sandboxOpts.infSun;
       const sbNoCd = this.game.mode === 'sandbox' && this.game.sandboxOpts.noCooldown;
       if (!sbInf && this.game.sun < def.cost) {
-        Audio.sfxError();
-        const sc = document.getElementById('sun-counter');
-        if (sc) {
-          sc.classList.remove('sun-error');
-          void sc.offsetWidth;
-          sc.classList.add('sun-error');
-        }
+        this.flashSunError();
         return;
       }
       if (!sbNoCd && (this.game.cooldowns[pid] || 0) > 0) {
@@ -1540,6 +1584,7 @@ window.PVZ = window.PVZ || {};
       this.game.shovelActive = false;
       this.game.pfActive = false;
       this.game.selectedPlant = this.game.selectedPlant === pid ? null : pid;
+      if (this.game.selectedPlant) Audio.sfxSeedLift();
       this.updateHUD();
     }
 
@@ -1549,6 +1594,7 @@ window.PVZ = window.PVZ || {};
       this.game.selectedConveyorUid = null;
       this.game.pfActive = false;
       this.game.shovelActive = !this.game.shovelActive;
+      if (this.game.shovelActive) Audio.sfxShovelPick();
       this.updateHUD();
     }
 

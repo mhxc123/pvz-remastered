@@ -6,7 +6,7 @@ window.PVZ = window.PVZ || {};
     maps: {},
     sprites: {},
     critters: [],
-    version: 'v62',
+    version: 'v63',
     _queue: [],
     _activeLoads: 0,
     _maxConcurrent: 12
@@ -108,7 +108,7 @@ window.PVZ = window.PVZ || {};
         }
       });
       ['night', 'pool', 'roof', 'fog'].forEach((k) => this.loadMap(k));
-      ['cone', 'bucket', 'flag', 'screendoor', 'newspaper'].forEach((part) => {
+      ['cone', 'bucket', 'flag', 'screendoor', 'newspaper', 'head', 'forearm'].forEach((part) => {
         this._queue.push({ key: `rig_${part}`, src: `assets/sprites/rig/${part}.webp` });
       });
       const plantIds = window.PVZ.Config.PLANT_ORDER || [];

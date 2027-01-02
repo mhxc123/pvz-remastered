@@ -269,86 +269,161 @@ window.PVZ = window.PVZ || {};
 
     // ==================== 游戏音效库 ====================
     sfxPlant(isWater = false) {
+      const pitchVar = 0.92 + Math.random() * 0.16;
       if (isWater) {
-        this.playTone(260, 0.14, 'sine', 0.25, 'sfx', 520);
-        this.playNoise(0.14, 0.18, 1200, 'bandpass');
+        this.playTone(255 * pitchVar, 0.14, 'sine', 0.25, 'sfx', 530 * pitchVar);
+        this.playNoise(0.15, 0.2, 1250 * pitchVar, 'bandpass');
       } else {
-        this.playTone(150, 0.11, 'triangle', 0.35, 'sfx', 80);
-        this.playNoise(0.09, 0.2, 500, 'lowpass');
+        this.playTone(152 * pitchVar, 0.11, 'triangle', 0.35, 'sfx', 78 * pitchVar);
+        this.playNoise(0.095, 0.22, 480 * pitchVar, 'lowpass');
       }
     }
 
+    sfxSeedLift() {
+      if (!this._canPlay('seedlift', 40)) return;
+      this.playTone(540, 0.055, 'triangle', 0.16, 'sfx', 760);
+      this.playNoise(0.04, 0.09, 1900, 'bandpass');
+    }
+
+    sfxShovelPick() {
+      if (!this._canPlay('shovelpick', 60)) return;
+      this.playTone(920, 0.09, 'triangle', 0.16, 'sfx', 1320);
+      this.playTone(1480, 0.08, 'sine', 0.1, 'sfx', 1120, 0.025);
+      this.playNoise(0.06, 0.1, 2400, 'bandpass');
+    }
+
     sfxShovel() {
-      this.playNoise(0.11, 0.24, 900, 'bandpass');
-      this.playTone(320, 0.09, 'sawtooth', 0.12, 'sfx', 180);
+      this.playNoise(0.12, 0.26, 860, 'bandpass');
+      this.playTone(320, 0.1, 'sawtooth', 0.13, 'sfx', 165);
+      this.playTone(185, 0.08, 'triangle', 0.14, 'sfx', 95, 0.03);
     }
 
     sfxSun() {
-      if (!this._canPlay('sun', 40)) return;
-      this.playTone(660, 0.11, 'sine', 0.24, 'sfx');
-      this.playTone(880, 0.16, 'sine', 0.26, 'sfx', null, 0.06);
-      this.playTone(1175, 0.18, 'triangle', 0.16, 'sfx', null, 0.12);
+      if (!this._canPlay('sun', 38)) return;
+      const now = performance.now();
+      if (this._lastSunTime && now - this._lastSunTime < 1650) {
+        this._sunCombo = Math.min(7, (this._sunCombo || 0) + 1);
+      } else {
+        this._sunCombo = 0;
+      }
+      this._lastSunTime = now;
+      const scaleMult = Math.pow(1.06, this._sunCombo);
+      this.playTone(660 * scaleMult, 0.1, 'sine', 0.23, 'sfx');
+      this.playTone(880 * scaleMult, 0.15, 'sine', 0.25, 'sfx', null, 0.055);
+      this.playTone(1175 * scaleMult, 0.18, 'triangle', 0.15, 'sfx', null, 0.11);
     }
 
     sfxShoot(kind = 'pea') {
       if (!this._canPlay('shoot', 45)) return;
+      const v = 0.94 + Math.random() * 0.12;
       if (kind === 'ice') {
-        this.playTone(720, 0.09, 'sine', 0.18, 'sfx', 480);
+        this.playTone(740 * v, 0.09, 'sine', 0.18, 'sfx', 480 * v);
+        this.playTone(1180 * v, 0.05, 'triangle', 0.06, 'sfx', 860 * v, 0.01);
       } else if (kind === 'spore') {
-        this.playTone(520, 0.07, 'triangle', 0.15, 'sfx', 320);
+        this.playTone(520 * v, 0.07, 'triangle', 0.15, 'sfx', 320 * v);
       } else {
-        this.playTone(430, 0.08, 'triangle', 0.18, 'sfx', 210);
+        this.playTone(435 * v, 0.075, 'triangle', 0.18, 'sfx', 210 * v);
       }
     }
 
     sfxIgnite() {
       if (!this._canPlay('ignite', 60)) return;
-      this.playNoise(0.11, 0.16, 1400, 'bandpass');
-      this.playTone(240, 0.1, 'sawtooth', 0.1, 'sfx', 420);
+      this.playNoise(0.12, 0.18, 1450, 'bandpass');
+      this.playTone(240, 0.1, 'sawtooth', 0.11, 'sfx', 450);
     }
 
-    sfxHit(armor = null) {
-      if (!this._canPlay('hit', 36)) return;
-      if (armor === 'bucket' || armor === 'door' || armor === 'helmet') {
-        this.playTone(980 + Math.random() * 160, 0.08, 'square', 0.12, 'sfx', 640);
-        this.playTone(1420, 0.05, 'triangle', 0.08, 'sfx');
-      } else if (armor === 'cone') {
-        this.playTone(360, 0.07, 'triangle', 0.16, 'sfx', 230);
+    sfxHit(armor = null, element = null) {
+      if (!this._canPlay('hit', 34)) return;
+      const v = 0.9 + Math.random() * 0.2;
+      if (armor === 'bucket' || armor === 'door' || armor === 'helmet' || armor === 'ladder' || armor === 'vehicle' || armor === 'metal') {
+        // 金属铁桶/铁门/头盔/铁梯/载具清脆敲击（shieldhit）
+        this.playTone(960 * v, 0.085, 'square', 0.11, 'sfx', 610 * v);
+        this.playTone(1490 * v, 0.07, 'triangle', 0.1, 'sfx', 1180 * v, 0.008);
+        this.playNoise(0.045, 0.1, 2800, 'highpass');
+      } else if (armor === 'cone' || armor === 'plastic') {
+        // 塑料路障空心闷脆敲击（plastichit）
+        this.playTone(410 * v, 0.068, 'triangle', 0.17, 'sfx', 235 * v);
+        this.playNoise(0.04, 0.11, 1350 * v, 'bandpass');
+      } else if (armor === 'paper' || armor === 'newspaper') {
+        // 报纸击中脆响
+        this.playNoise(0.06, 0.16, 2200, 'bandpass');
+        this.playTone(260 * v, 0.05, 'sine', 0.1, 'sfx', 150 * v);
       } else {
-        this.playTone(210 + Math.random() * 45, 0.06, 'sine', 0.16, 'sfx', 110);
+        // 原版肉体湿润噗嗤感（splat）
+        this.playTone(225 * v, 0.065, 'sine', 0.16, 'sfx', 98 * v);
+        this.playNoise(0.055, 0.13, 920 * v, 'bandpass');
+      }
+      if (element === 'ice') {
+        this.playTone(1520 * v, 0.06, 'sine', 0.085, 'sfx', 960 * v, 0.005);
+        this.playNoise(0.045, 0.07, 3200, 'highpass');
+      } else if (element === 'fire') {
+        this.playNoise(0.08, 0.12, 1650, 'bandpass', 0.008);
+        this.playTone(310 * v, 0.06, 'sawtooth', 0.07, 'sfx', 140, 0.005);
       }
     }
 
     sfxArmorBreak(kind = 'cone') {
       if (!this._canPlay('armor_' + kind, 70)) return;
-      if (kind === 'bucket' || kind === 'door' || kind === 'helmet') {
-        // 经典铁桶/铁门/头盔击落金属咣当声
-        this.playTone(840, 0.18, 'square', 0.15, 'sfx', 420);
-        this.playTone(1260, 0.14, 'triangle', 0.12, 'sfx', 760, 0.03);
-        this.playNoise(0.14, 0.16, 2200, 'bandpass', 0.02);
+      if (kind === 'bucket' || kind === 'door' || kind === 'helmet' || kind === 'ladder') {
+        // 经典铁桶/铁门/头盔/铁梯击落金属咣当声
+        this.playTone(840, 0.19, 'square', 0.15, 'sfx', 410);
+        this.playTone(1290, 0.15, 'triangle', 0.13, 'sfx', 740, 0.03);
+        this.playNoise(0.15, 0.18, 2200, 'bandpass', 0.02);
       } else if (kind === 'paper') {
         // 报纸撕裂声
-        this.playNoise(0.16, 0.24, 1800, 'highpass');
+        this.playNoise(0.17, 0.25, 1850, 'highpass');
       } else if (kind === 'head') {
         // 经典僵尸掉头啵唧声
-        this.playTone(340, 0.09, 'sine', 0.18, 'sfx', 140);
-        this.playNoise(0.08, 0.14, 720, 'lowpass', 0.02);
+        this.playTone(340, 0.09, 'sine', 0.19, 'sfx', 135);
+        this.playNoise(0.085, 0.15, 720, 'lowpass', 0.02);
+      } else if (kind === 'arm') {
+        this.playTone(230, 0.075, 'sine', 0.13, 'sfx', 110);
+        this.playNoise(0.06, 0.1, 640, 'lowpass');
       } else {
         // 塑料路障飞落声
-        this.playTone(460, 0.11, 'triangle', 0.18, 'sfx', 220);
-        this.playTone(310, 0.08, 'sine', 0.12, 'sfx', 170, 0.07);
+        this.playTone(465, 0.11, 'triangle', 0.18, 'sfx', 215);
+        this.playTone(315, 0.085, 'sine', 0.13, 'sfx', 165, 0.07);
       }
     }
 
     sfxChomp() {
-      if (!this._canPlay('chomp', 90)) return;
-      this.playNoise(0.08, 0.22, 650, 'lowpass');
-      this.playTone(165, 0.09, 'sawtooth', 0.12, 'sfx', 95);
+      if (!this._canPlay('chomp', 85)) return;
+      const variant = Math.floor(Math.random() * 3);
+      const v = 0.88 + Math.random() * 0.24;
+      if (variant === 0) {
+        this.playNoise(0.085, 0.22, 680 * v, 'lowpass');
+        this.playTone(170 * v, 0.09, 'sawtooth', 0.12, 'sfx', 92 * v);
+      } else if (variant === 1) {
+        this.playNoise(0.075, 0.2, 920 * v, 'bandpass');
+        this.playTone(195 * v, 0.08, 'triangle', 0.14, 'sfx', 105 * v);
+      } else {
+        this.playNoise(0.09, 0.18, 540 * v, 'lowpass');
+        this.playTone(145 * v, 0.1, 'sawtooth', 0.11, 'sfx', 82 * v);
+      }
+    }
+
+    sfxGulp() {
+      if (!this._canPlay('gulp', 140)) return;
+      this.playTone(220, 0.09, 'sine', 0.18, 'sfx', 390);
+      this.playTone(370, 0.12, 'sine', 0.16, 'sfx', 160, 0.07);
     }
 
     sfxExplosion(heavy = true) {
-      this.playNoise(heavy ? 0.6 : 0.38, heavy ? 0.52 : 0.38, 420, 'lowpass');
-      this.playTone(heavy ? 120 : 160, heavy ? 0.48 : 0.3, 'sawtooth', 0.35, 'sfx', 32);
+      // 多层冲击波：超低音胸口重击 + 低通轰鸣 + 延迟碎屑爆裂尾音
+      this.playTone(heavy ? 95 : 130, heavy ? 0.52 : 0.32, 'sine', heavy ? 0.44 : 0.32, 'sfx', 28);
+      this.playTone(heavy ? 128 : 165, heavy ? 0.42 : 0.26, 'sawtooth', heavy ? 0.28 : 0.22, 'sfx', 34);
+      this.playNoise(heavy ? 0.62 : 0.38, heavy ? 0.52 : 0.36, heavy ? 420 : 520, 'lowpass');
+      this.playNoise(heavy ? 0.34 : 0.2, heavy ? 0.22 : 0.16, 1650, 'bandpass', 0.04);
+    }
+
+    sfxJalapeno() {
+      if (!this._canPlay('jalapeno', 120)) return;
+      // 经典火爆辣椒整行烈焰呼啸 + 炽热爆燃
+      this.playTone(145, 0.44, 'sawtooth', 0.26, 'sfx', 48);
+      this.playTone(320, 0.28, 'triangle', 0.16, 'sfx', 110, 0.04);
+      this.playNoise(0.68, 0.46, 980, 'bandpass');
+      this.playNoise(0.55, 0.36, 360, 'lowpass', 0.03);
+      this.playNoise(0.32, 0.18, 2600, 'highpass', 0.08);
     }
 
     sfxVault() {
@@ -373,19 +448,41 @@ window.PVZ = window.PVZ || {};
     }
 
     sfxWaveHorn() {
-      this.playTone(196, 0.45, 'sawtooth', 0.24, 'sfx', 185);
-      this.playTone(147, 0.65, 'sawtooth', 0.26, 'sfx', 138, 0.28);
+      // 原版大波僵尸低沉预警号角 + 尸群低嚎叠加 + 紧张警报
+      this.playTone(196, 0.48, 'sawtooth', 0.22, 'sfx', 182);
+      this.playTone(147, 0.72, 'sawtooth', 0.25, 'sfx', 132, 0.26);
+      this.playTone(98, 0.78, 'triangle', 0.22, 'sfx', 88, 0.26);
+      // 尸群远处嘶吼共振层
+      this.playNoise(0.58, 0.17, 520, 'bandpass', 0.16);
+      this.playTone(118, 0.46, 'sawtooth', 0.11, 'sfx', 86, 0.22);
+      this.playTone(142, 0.42, 'sawtooth', 0.09, 'sfx', 102, 0.34);
     }
 
     sfxZombieGroan() {
-      const base = 115 + Math.random() * 35;
-      this.playTone(base, 0.32, 'sawtooth', 0.13, 'sfx', base * 0.72);
+      if (!this._canPlay('groan', 750)) return;
+      const base = 102 + Math.random() * 44;
+      const dur = 0.28 + Math.random() * 0.18;
+      this.playTone(base, dur, 'sawtooth', 0.095, 'sfx', base * (0.68 + Math.random() * 0.12));
+      this.playNoise(dur * 0.9, 0.085, 420 + Math.random() * 240, 'bandpass', 0.02);
     }
 
-    sfxReady() {
-      this.playTone(440, 0.14, 'triangle', 0.22, 'sfx');
-      this.playTone(554, 0.14, 'triangle', 0.22, 'sfx', null, 0.22);
-      this.playTone(659, 0.26, 'triangle', 0.28, 'sfx', null, 0.44);
+    sfxReady(step = null) {
+      // 支持逐段卡点（0=准备 / 1=安放 / 2=植物！），无参调用保持向后兼容
+      if (step === 0) {
+        this.playTone(392, 0.16, 'triangle', 0.22, 'sfx', 440);
+        this.playTone(196, 0.14, 'sine', 0.14, 'sfx');
+      } else if (step === 1) {
+        this.playTone(494, 0.16, 'triangle', 0.24, 'sfx', 554);
+        this.playTone(247, 0.14, 'sine', 0.15, 'sfx');
+      } else if (step === 2) {
+        this.playTone(659, 0.28, 'triangle', 0.28, 'sfx', 784);
+        this.playTone(523, 0.24, 'sine', 0.2, 'sfx', null, 0.02);
+        this.playTone(1046, 0.26, 'sine', 0.14, 'sfx', null, 0.04);
+      } else {
+        this.playTone(440, 0.14, 'triangle', 0.22, 'sfx');
+        this.playTone(554, 0.14, 'triangle', 0.22, 'sfx', null, 0.22);
+        this.playTone(659, 0.26, 'triangle', 0.28, 'sfx', null, 0.44);
+      }
     }
 
     sfxWin() {
@@ -403,7 +500,9 @@ window.PVZ = window.PVZ || {};
     }
 
     sfxError() {
-      this.playTone(160, 0.12, 'square', 0.15, 'sfx', 120);
+      if (!this._canPlay('error', 90)) return;
+      this.playTone(152, 0.11, 'square', 0.15, 'sfx', 118);
+      this.playTone(114, 0.14, 'sawtooth', 0.12, 'sfx', 92, 0.06);
     }
 
     sfxCoin(isDiamond = false) {

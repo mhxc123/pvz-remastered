@@ -17,6 +17,8 @@ window.PVZ = window.PVZ || {};
       this.lastDt = 0.016;
       this.cameraX = 0;
       this.targetCameraX = 0;
+      this.cameraPan = 0;
+      this.targetCameraPan = 0;
       this.speedMult = 1;
       this.autoCollectSun = false;
 
@@ -250,6 +252,8 @@ window.PVZ = window.PVZ || {};
       this.particles.initAmbient(this.scene);
       window.PVZ.WorldArt.initCritters(this.scene);
       this.cameraX = 0;
+      this.cameraPan = 0;
+      this.targetCameraPan = 0;
       this.previewZombies = [];
       const types = ['basic', 'conehead', 'buckethead', 'football', 'dancing', 'zomboni'];
       for (let i = 0; i < types.length; i++) {
@@ -1179,6 +1183,8 @@ window.PVZ = window.PVZ || {};
       this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       this.cameraX = 0;
       this.targetCameraX = 0;
+      this.cameraPan = 0;
+      this.targetCameraPan = 0;
       const sunBonus = (this.save.upgrades.startSun || 0) * 50;
       this.sun = this.mode === 'conveyor' ? 0 : (baseStartSun + sunBonus);
       this.plantFood = Math.min(this.getMaxPlantFood(), 1 + (this.save.upgrades.extraPF || 0));
@@ -1189,9 +1195,15 @@ window.PVZ = window.PVZ || {};
       this.waveIndex = 0;
       this.totalWaves = totalWaves;
       this.endlessFlag = 0;
+      this.currentWaveInitialHp = 0;
+      this.currentWaveZombies = [];
+      this.pendingHugeWave = false;
+      this._lastSpawnRows = [];
+      this.ambientGroanTimer = 14 + Math.random() * 8;
       // 舒缓从容的原版开局准备时间：普通模式 26 秒、传送带 14 秒后再出第一只僵尸
       this.waveTimer = (this.mode === 'conveyor' || this.mode === 'bowling') ? 14.0 : 26.0;
       this.skySunTimer = 4.2;
+      this.skySunCount = 0;
       this.selectedPlant = null;
       this.aimingCob = null;
       this.selectedConveyorUid = null;
@@ -1300,22 +1312,35 @@ window.PVZ = window.PVZ || {};
       if (openChooser) {
         this.cameraX = 0;
         this.targetCameraX = 0;
-        this.state = 'chooser';
-        this.ui.showSeedChooser(this.levelConfig);
+        this.cameraPan = 0;
+        this.targetCameraPan = 1;
+        this.state = 'pan_out';
       } else {
         this.cameraX = 0;
         this.targetCameraX = 0;
+        this.cameraPan = 0;
+        this.targetCameraPan = 0;
       }
     }
 
     startBattleWithDeck(deckIds) {
       this.deck = deckIds.slice(0, this.getMaxSlots());
       this.cooldowns = {};
+      const sbNoCd = this.mode === 'sandbox' && this.sandboxOpts && this.sandboxOpts.noCooldown;
       for (const id of this.deck) {
         const def = Config.PLANTS[id];
-        this.cooldowns[id] = def.cooldown > 20 ? def.cooldown * 0.35 : 0;
+        if (sbNoCd || !def || def.cooldown <= 12) {
+          this.cooldowns[id] = 0;
+        } else if (def.cooldown >= 28) {
+          // 极慢核爆/大招卡（樱桃/辣椒/寒冰菇/加农炮）：开局 60% 初始冷却
+          this.cooldowns[id] = +(def.cooldown * 0.6).toFixed(1);
+        } else {
+          // 慢速防御/埋伏卡（坚果/土豆雷/窝瓜/高坚果/南瓜）：开局 50% 初始冷却，还原原版开局策略节奏
+          this.cooldowns[id] = +(def.cooldown * 0.5).toFixed(1);
+        }
       }
       this.targetCameraX = 0;
+      this.targetCameraPan = 0;
       this.state = 'pan_in';
       this.ui.hideSeedChooser();
     }
@@ -1336,7 +1361,6 @@ window.PVZ = window.PVZ || {};
         this.ui.renderSeedBank();
       }
       this.ui.updateHUD();
-      Audio.sfxReady();
 
       const words = this.mode === 'izombie'
         ? ['准 备 ...', '放 出 ...', '僵 尸 ！']
@@ -1356,13 +1380,16 @@ window.PVZ = window.PVZ || {};
                       ? (this.zomboss.isHybrid ? ['警 报 ...', '究 极 冰 火', '机 甲 降 临 ！'] : ['警 报 ...', '僵 王 博 士', '降 临 ！'])
                       : ['准 备 ...', '安 放 ...', '植 物 ！'];
 
+      Audio.sfxReady(0);
       this.ui.showBanner(words[0], 'gold', 520);
       this.scheduleUiTimer(550, () => {
         if (this.state !== 'ready') return;
+        Audio.sfxReady(1);
         this.ui.showBanner(words[1], this.zomboss ? 'red' : 'gold', 520);
       });
       this.scheduleUiTimer(1100, () => {
         if (this.state !== 'ready') return;
+        Audio.sfxReady(2);
         this.ui.showBanner(words[2], this.zomboss || this.mode === 'izombie' ? 'red' : 'green', 720);
         this.state = 'playing';
         // 疯狂戴夫开场出镜吐槽！
@@ -1544,6 +1571,23 @@ window.PVZ = window.PVZ || {};
     }
 
     // ==================== 实体生成与拾取 ====================
+    collectSun(s) {
+      if (!s || s.collecting) return;
+      s.collecting = true;
+      s.startX = s.x;
+      s.startY = s.y;
+      const tx = 48;
+      const ty = 44;
+      const dist = Math.hypot(s.x - tx, s.y - ty);
+      // 二次贝塞尔优雅弧线控制点（略向上拱起，贴合原版 PvZ1 飞光曲线）
+      s.ctrlX = (s.x + tx) * 0.5 - Math.min(110, dist * 0.14);
+      s.ctrlY = Math.min(s.y, ty) - Math.min(95, 28 + dist * 0.12);
+      s.collectT = 0;
+      s.collectDur = Math.max(0.28, Math.min(0.52, dist / 1180));
+      Audio.sfxSun();
+      this.particles.spawnBurst(s.x, s.y, ['#fff3bf', '#ffd43b'], 8, { speedMax: 110, gravity: 40 });
+    }
+
     spawnSun(x, y, amount = 25, fromPlant = false, small = false) {
       if (fromPlant) {
         // 植物产出的阳光轻微偏向格子外侧散落，避免多颗阳光堆叠死压植物脸部过曝
@@ -1553,13 +1597,15 @@ window.PVZ = window.PVZ || {};
           vx: sideX * 2.1,
           vy: -165 - Math.random() * 45,
           targetY: Math.min(675, y + 26 + Math.random() * 18),
-          amount, small, fromPlant: true, landed: false, collecting: false, life: 12.5, phase: Math.random() * 6
+          amount, small, fromPlant: true, landed: false, bounced: false, collecting: false, life: 12.5, phase: Math.random() * 6
         });
       } else {
         const sx = this.scene.gridLeft + 65 + Math.random() * (this.scene.cols * this.scene.cellW - 130);
         this.suns.push({
-          x: sx, y: 80,
+          x: sx, baseX: sx, y: 80,
           vx: 0, vy: 58,
+          swayAmp: 10 + Math.random() * 12,
+          swayFreq: 1.4 + Math.random() * 0.7,
           targetY: this.scene.gridTop + 70 + Math.random() * (this.scene.rows * this.scene.cellH - 130),
           amount, small: false, fromPlant: false, landed: false, collecting: false, life: 13.5, phase: Math.random() * 6
         });
@@ -1680,21 +1726,157 @@ window.PVZ = window.PVZ || {};
     }
 
     // ==================== 波次导演 ====================
+    isFlagWave(waveIdx) {
+      const cfg = this.levelConfig;
+      const isEndless = this.mode === 'endless' || !!(cfg && cfg.isEndless);
+      if (isEndless) return waveIdx > 0 && waveIdx % 5 === 0;
+      const flags = Math.max(1, (cfg && cfg.flags) || 1);
+      const total = Math.max(1, this.totalWaves || 1);
+      for (let k = 1; k <= flags; k++) {
+        if (Math.round((total * k) / flags) === waveIdx) return true;
+      }
+      return false;
+    }
+
     spawnNextWave() {
       this.waveIndex++;
       const cfg = this.levelConfig;
       const isEndless = this.mode === 'endless' || !!cfg.isEndless;
-      const flagInterval = isEndless ? 5 : Math.max(4, Math.floor(this.totalWaves / cfg.flags));
-      const isHugeWave = isEndless
-        ? (this.waveIndex % flagInterval === 0)
-        : (this.waveIndex === this.totalWaves || (this.waveIndex % flagInterval === 0));
+      const isHugeWave = this.isFlagWave(this.waveIndex);
+
+      const launchWaveEntities = () => {
+        this.pendingHugeWave = false;
+        const progress = isEndless
+          ? Math.min(1.0, (this.waveIndex - 1) / 16)
+          : (this.waveIndex / Math.max(1, this.totalWaves));
+        const endlessScale = isEndless ? (1 + Math.max(0, this.waveIndex - 12) * 0.06) : 1.0;
+
+        // 严格 S 型平滑出怪节奏：前 3 波温和发育，中后期旗帜大波逐步推向高潮
+        let count;
+        if (this.waveIndex === 1) {
+          count = 1;
+        } else if (this.waveIndex === 2) {
+          count = cfg.waveScale >= 1.6 ? 2 : 1;
+        } else if (this.waveIndex === 3) {
+          count = cfg.waveScale >= 1.7 ? 3 : 2;
+        } else {
+          const effScale = Math.min(1.9, cfg.waveScale * 0.85) * endlessScale;
+          const baseCount = Math.round((1.4 + progress * 3.1) * effScale * (isHugeWave ? 1.65 : 1));
+          const maxCap = isEndless ? 22 : (cfg.waveScale >= 1.8 ? 18 : 13);
+          count = Math.max(2, Math.min(maxCap, baseCount));
+        }
+        const hpMult = isEndless ? (1 + Math.floor(this.waveIndex / 7) * 0.10) : 1;
+        const spawnedWaveZ = [];
+
+        if (isHugeWave) {
+          const flagZ = new Zombie('flag', this.pickValidRow('flag'), 1192, this, { hpMult });
+          this.zombies.push(flagZ);
+          spawnedWaveZ.push(flagZ);
+
+          if (this.graves.length > 0) {
+            let graveAmbushCount = 0;
+            for (const gr of this.graves) {
+              if (Math.random() < 0.65) {
+                graveAmbushCount++;
+                gr.shakeTimer = 1.25;
+                this.particles.spawnBurst(gr.x, gr.y + 18, ['#5c3c22', '#7a5230', '#868e96'], 16, { speedMax: 120, lift: 95 });
+                const zt = Math.random() < 0.35 ? 'conehead' : 'basic';
+                this.scheduleGameTask(0.45 + Math.random() * 0.25, () => {
+                  if (!this.graves.includes(gr)) return;
+                  this.zombies.push(new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true }));
+                  this.particles.spawnBurst(gr.x, gr.y + 16, ['#5c3c22', '#7a5230', '#868e96'], 14, { speedMax: 110, lift: 85 });
+                });
+              }
+            }
+            if (graveAmbushCount > 0) {
+              Audio.sfxDigTunnel();
+              this.particles.spawnPopup(760, 320, '🪦 墓碑震动！僵尸破土而出！', '#ced4da', 1.25);
+            }
+          }
+          // 原版 PvZ1 泳池/浓雾一大波经典彩蛋：泳池中段喷涌水柱钻出 2~3 只鸭子救生圈僵尸！
+          if (this.scene.waterRows && this.scene.waterRows.length > 0) {
+            const ambushCount = this.waveIndex >= this.totalWaves ? 3 : 2;
+            for (let k = 0; k < ambushCount; k++) {
+              const wr = this.scene.waterRows[k % this.scene.waterRows.length];
+              const wc = 5 + Math.floor(Math.random() * 3);
+              const wpos = this.cellCenter(wr, wc);
+              const zt = k === 0 ? 'ducky' : (Math.random() < 0.5 ? 'conehead' : 'ducky');
+              const amb = new Zombie(zt, wr, wpos.x + (Math.random() - 0.5) * 24, this);
+              this.zombies.push(amb);
+              spawnedWaveZ.push(amb);
+              this.particles.spawnRing(wpos.x, wpos.y + 14, 52, '#a5f3fc', 5);
+              this.particles.spawnBurst(wpos.x, wpos.y + 8, ['#e7f5ff', '#74c0fc', '#38bdf8'], 18, { speedMax: 180, lift: 120 });
+            }
+            Audio.sfxPlant(true);
+            this.particles.spawnPopup(760, 360, '🌊 僵尸从泳池中钻出来了！', '#a5f3fc', 1.3);
+          }
+        }
+
+        // 确定本波最高允许阶位 (T1 -> T2 -> T3 -> T4 -> T5)
+        let maxTierAllowed = 1;
+        if (this.waveIndex >= 2) maxTierAllowed = 2;
+        if (this.waveIndex >= 4 && progress >= 0.24) maxTierAllowed = 3;
+        if (this.waveIndex >= 6 && progress >= 0.46) maxTierAllowed = 4;
+        if ((this.waveIndex >= 9 && progress >= 0.70) || (isHugeWave && this.waveIndex >= 8 && progress >= 0.56)) maxTierAllowed = 5;
+
+        const poolWithWarmup = cfg.pool.slice();
+        if (!poolWithWarmup.includes('basic')) poolWithWarmup.unshift('basic');
+        if (this.waveIndex >= 2 && !poolWithWarmup.includes('conehead')) poolWithWarmup.push('conehead');
+
+        const unlockedPool = poolWithWarmup.filter((id) => this.getZombieTier(id) <= maxTierAllowed);
+        const safePool = unlockedPool.length > 0 ? unlockedPool : ['basic'];
+
+        const pickWeightedZombie = (giantBudgetLeft) => {
+          let totalW = 0;
+          const weights = safePool.map((id) => {
+            const t = this.getZombieTier(id);
+            if (t === 5 && giantBudgetLeft <= 0) return 0;
+            let w = 10;
+            if (t === 1) w = progress < 0.35 ? 14 : progress < 0.65 ? 6 : 3;
+            else if (t === 2) w = progress < 0.5 ? 12 : 7;
+            else if (t === 3) w = progress < 0.4 ? 7 : 11;
+            else if (t === 4) w = progress < 0.65 ? 5 : 8;
+            else if (t === 5) w = isHugeWave ? 4.5 : 2.2;
+            totalW += w;
+            return w;
+          });
+          if (totalW <= 0) return 'basic';
+          let r = Math.random() * totalW;
+          for (let k = 0; k < safePool.length; k++) {
+            r -= weights[k];
+            if (r <= 0) return safePool[k];
+          }
+          return safePool[0];
+        };
+
+        let t5Budget = maxTierAllowed >= 5 ? (isHugeWave ? Math.min(3, 1 + Math.floor(progress * 2)) : 1) : 0;
+
+        for (let i = 0; i < count; i++) {
+          const zType = pickWeightedZombie(t5Budget);
+          if (this.getZombieTier(zType) === 5) t5Budget--;
+          const row = this.pickValidRow(zType);
+          // 原版 PvZ1 紧凑尸潮队形：大波 34~54px 压境感，常规波 48~72px 错峰登场
+          const stepX = isHugeWave ? 36 : 52;
+          const offsetX = 1198 + i * stepX + Math.random() * 24;
+          const carriesPF = Math.random() < 0.14 && this.plantFood < this.getMaxPlantFood();
+          const nz = new Zombie(zType, row, offsetX, this, { hpMult, carriesPlantFood: carriesPF });
+          this.zombies.push(nz);
+          spawnedWaveZ.push(nz);
+        }
+
+        // 记录本波初始总血量，用于原版 PvZ1「削血 62% 自动提前刷新下一波」节奏引擎！
+        this.currentWaveZombies = spawnedWaveZ;
+        this.currentWaveInitialHp = spawnedWaveZ.reduce((sum, z) => sum + z.totalMaxHp, 0);
+        this.waveTimer = isHugeWave ? 34 : Math.max(25.0, 32.0 - progress * 7.0);
+        this.ui.updateProgress();
+      };
 
       if (isHugeWave) {
         Audio.sfxWaveHorn();
         if (!isEndless && this.waveIndex === this.totalWaves) {
-          this.ui.showBanner('最 后 一 波 ！', 'red', 2400);
+          this.ui.showBanner('最 后 一 波 ！', 'huge-wave', 2500);
         } else {
-          this.ui.showBanner('一大波僵尸正在接近！', 'red', 2200);
+          this.ui.showBanner('一大波僵尸正在接近！', 'huge-wave', 2400);
         }
         if (isEndless) {
           this.endlessFlag++;
@@ -1710,143 +1892,56 @@ window.PVZ = window.PVZ || {};
             this.particles.spawnPopup(640, 260, '🎁 波次补给 +150阳光 & +100金币!', '#ffe066', 1.3);
           }
         }
-        if (this.graves.length > 0) {
-          let graveAmbushCount = 0;
-          for (const gr of this.graves) {
-            if (Math.random() < 0.65) {
-              graveAmbushCount++;
-              gr.shakeTimer = 1.25;
-              this.particles.spawnBurst(gr.x, gr.y + 18, ['#5c3c22', '#7a5230', '#868e96'], 16, { speedMax: 120, lift: 95 });
-              const zt = Math.random() < 0.35 ? 'conehead' : 'basic';
-              this.scheduleGameTask(0.45 + Math.random() * 0.25, () => {
-                if (!this.graves.includes(gr)) return;
-                this.zombies.push(new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true }));
-                this.particles.spawnBurst(gr.x, gr.y + 16, ['#5c3c22', '#7a5230', '#868e96'], 14, { speedMax: 110, lift: 85 });
-              });
-            }
-          }
-          if (graveAmbushCount > 0) {
-            Audio.sfxDigTunnel();
-            this.particles.spawnPopup(760, 320, '🪦 墓碑震动！僵尸破土而出！', '#ced4da', 1.25);
-          }
-        }
-        // 原版 PvZ1 泳池/浓雾一大波经典彩蛋：泳池中段喷涌水柱钻出 2~3 只鸭子救生圈僵尸！
-        if (this.scene.waterRows && this.scene.waterRows.length > 0) {
-          const ambushCount = this.waveIndex >= this.totalWaves ? 3 : 2;
-          for (let k = 0; k < ambushCount; k++) {
-            const wr = this.scene.waterRows[k % this.scene.waterRows.length];
-            const wc = 5 + Math.floor(Math.random() * 3);
-            const wpos = this.cellCenter(wr, wc);
-            const zt = k === 0 ? 'ducky' : (Math.random() < 0.5 ? 'conehead' : 'ducky');
-            const amb = new Zombie(zt, wr, wpos.x + (Math.random() - 0.5) * 24, this);
-            this.zombies.push(amb);
-            this.particles.spawnRing(wpos.x, wpos.y + 14, 52, '#a5f3fc', 5);
-            this.particles.spawnBurst(wpos.x, wpos.y + 8, ['#e7f5ff', '#74c0fc', '#38bdf8'], 18, { speedMax: 180, lift: 120 });
-          }
-          Audio.sfxPlant(true);
-          this.particles.spawnPopup(760, 360, '🌊 僵尸从泳池中钻出来了！', '#a5f3fc', 1.3);
-        }
-      } else if (this.waveIndex === 1) {
-        Audio.sfxZombieGroan();
-      }
-
-      // 彻底修复无尽模式 progress 开局溢出 >1.0 导致第 2 波直接出巨人的 Bug！
-      const progress = isEndless
-        ? Math.min(1.0, (this.waveIndex - 1) / 16)
-        : (this.waveIndex / Math.max(1, this.totalWaves));
-      const endlessScale = isEndless ? (1 + Math.max(0, this.waveIndex - 12) * 0.06) : 1.0;
-
-      // 严格 S 型平滑出怪节奏：前 3 波温和发育，中后期旗帜大波逐步推向高潮
-      let count;
-      if (this.waveIndex === 1) {
-        count = 1;
-      } else if (this.waveIndex === 2) {
-        count = cfg.waveScale >= 1.6 ? 2 : 1;
-      } else if (this.waveIndex === 3) {
-        count = cfg.waveScale >= 1.7 ? 3 : 2;
+        // 原版 PvZ1 大波僵尸 2.6 秒前置预警延迟：先响号角与红字横幅，再由旗帜僵尸率尸潮登场！
+        this.pendingHugeWave = true;
+        this.waveTimer = 36;
+        this.ui.updateProgress();
+        this.scheduleGameTask(2.6, launchWaveEntities);
       } else {
-        const effScale = Math.min(1.9, cfg.waveScale * 0.85) * endlessScale;
-        const baseCount = Math.round((1.4 + progress * 3.1) * effScale * (isHugeWave ? 1.65 : 1));
-        const maxCap = isEndless ? 22 : (cfg.waveScale >= 1.8 ? 18 : 13);
-        count = Math.max(2, Math.min(maxCap, baseCount));
+        if (this.waveIndex === 1) Audio.sfxZombieGroan();
+        launchWaveEntities();
       }
-      const hpMult = isEndless ? (1 + Math.floor(this.waveIndex / 7) * 0.10) : 1;
-
-      if (isHugeWave) {
-        this.zombies.push(new Zombie('flag', this.pickValidRow('flag'), 1195, this, { hpMult }));
-      }
-
-      // 确定本波最高允许阶位 (T1 -> T2 -> T3 -> T4 -> T5)
-      let maxTierAllowed = 1;
-      if (this.waveIndex >= 2) maxTierAllowed = 2;
-      if (this.waveIndex >= 4 && progress >= 0.24) maxTierAllowed = 3;
-      if (this.waveIndex >= 6 && progress >= 0.46) maxTierAllowed = 4;
-      if ((this.waveIndex >= 9 && progress >= 0.70) || (isHugeWave && this.waveIndex >= 8 && progress >= 0.56)) maxTierAllowed = 5;
-
-      // 构建严格递进的候选池（高难关卡若缺少前期低阶怪，自动补齐 basic/conehead 做开局铺垫！）
-      const poolWithWarmup = cfg.pool.slice();
-      if (!poolWithWarmup.includes('basic')) poolWithWarmup.unshift('basic');
-      if (this.waveIndex >= 2 && !poolWithWarmup.includes('conehead')) poolWithWarmup.push('conehead');
-
-      const unlockedPool = poolWithWarmup.filter((id) => this.getZombieTier(id) <= maxTierAllowed);
-      const safePool = unlockedPool.length > 0 ? unlockedPool : ['basic'];
-
-      // 加权抽取：基础/中坚僵尸负责铺场，T4/T5 精英与巨兽作为压轴核心，绝不泛滥糊脸！
-      const pickWeightedZombie = (giantBudgetLeft) => {
-        let totalW = 0;
-        const weights = safePool.map((id) => {
-          const t = this.getZombieTier(id);
-          if (t === 5 && giantBudgetLeft <= 0) return 0;
-          let w = 10;
-          if (t === 1) w = progress < 0.35 ? 14 : progress < 0.65 ? 6 : 3;
-          else if (t === 2) w = progress < 0.5 ? 12 : 7;
-          else if (t === 3) w = progress < 0.4 ? 7 : 11;
-          else if (t === 4) w = progress < 0.65 ? 5 : 8;
-          else if (t === 5) w = isHugeWave ? 4.5 : 2.2;
-          totalW += w;
-          return w;
-        });
-        if (totalW <= 0) return 'basic';
-        let r = Math.random() * totalW;
-        for (let k = 0; k < safePool.length; k++) {
-          r -= weights[k];
-          if (r <= 0) return safePool[k];
-        }
-        return safePool[0];
-      };
-
-      // 每波 T5 巨人/载具硬上限，确保有章法、不瞬间刷屏
-      let t5Budget = maxTierAllowed >= 5 ? (isHugeWave ? Math.min(3, 1 + Math.floor(progress * 2)) : 1) : 0;
-
-      for (let i = 0; i < count; i++) {
-        const zType = pickWeightedZombie(t5Budget);
-        if (this.getZombieTier(zType) === 5) t5Budget--;
-        const row = this.pickValidRow(zType);
-        // 进一步拉开波内错峰出生间距（112~146px），让僵尸从容列队依次登场
-        const offsetX = 1205 + i * (isHugeWave ? 102 : 132) + Math.random() * 52;
-        const carriesPF = Math.random() < 0.14 && this.plantFood < this.getMaxPlantFood();
-        this.zombies.push(new Zombie(zType, row, offsetX, this, { hpMult, carriesPlantFood: carriesPF }));
-      }
-
-      // 下一波倒计时拉长（28~38秒），确保 1x 倍速下节奏舒缓不压迫
-      this.waveTimer = isHugeWave ? 38 : Math.max(27.0, 35.0 - progress * 8.0);
-      this.ui.updateProgress();
     }
 
     pickValidRow(zType) {
       const def = Config.ZOMBIES[zType];
       const water = this.scene.waterRows;
+      let candidates;
       if (def.aquaticOnly && water.length > 0) {
-        return water[Math.floor(Math.random() * water.length)];
+        candidates = water.slice();
+      } else if (water.length > 0 && ['basic', 'conehead', 'buckethead', 'flag'].includes(zType)) {
+        candidates = [];
+        for (let r = 0; r < this.scene.rows; r++) candidates.push(r);
+      } else {
+        candidates = [];
+        for (let r = 0; r < this.scene.rows; r++) {
+          if (!water.includes(r)) candidates.push(r);
+        }
       }
-      const landRows = [];
-      for (let r = 0; r < this.scene.rows; r++) {
-        if (!water.includes(r)) landRows.push(r);
+      if (candidates.length === 0) return 0;
+      // 反连行平滑权重：降低连续刷在同一行的概率，让各路攻势更均衡自然
+      const recent = this._lastSpawnRows || [];
+      const last1 = recent[recent.length - 1];
+      const last2 = recent[recent.length - 2];
+      let totalW = 0;
+      const ws = candidates.map((r) => {
+        let w = 1.0;
+        if (r === last1 && r === last2) w = 0.12;
+        else if (r === last1) w = 0.42;
+        else if (r === last2) w = 0.72;
+        totalW += w;
+        return w;
+      });
+      let roll = Math.random() * totalW;
+      let chosen = candidates[0];
+      for (let i = 0; i < candidates.length; i++) {
+        roll -= ws[i];
+        if (roll <= 0) { chosen = candidates[i]; break; }
       }
-      if (water.length > 0 && ['basic', 'conehead', 'buckethead', 'flag'].includes(zType)) {
-        return Math.floor(Math.random() * this.scene.rows);
-      }
-      return landRows[Math.floor(Math.random() * landRows.length)];
+      recent.push(chosen);
+      if (recent.length > 3) recent.shift();
+      this._lastSpawnRows = recent;
+      return chosen;
     }
 
     // ==================== 种植 / 升级 / 铲除 / 能量豆 ====================
@@ -2154,6 +2249,7 @@ window.PVZ = window.PVZ || {};
       }
 
       const isUpgrade = !!def.upgradeFrom;
+      const prevAwake = !!(isUpgrade && tile.plant && !tile.plant.asleep);
       if (isUpgrade) {
         if (def.upgradeFrom === 'lilypad' && tile.carrier) {
           tile.carrier.dead = true;
@@ -2164,6 +2260,7 @@ window.PVZ = window.PVZ || {};
       }
 
       const plant = new Plant(plantId, row, col, this);
+      if (prevAwake) plant.asleep = false;
       const allowGraft = this.mode === 'graft' || (this.mode === 'sandbox' && this.sandboxOpts.graftEnabled);
       if (allowGraft && tile.plant && !tile.plant.dead && !def.instant && !def.isArmor && !def.isCarrier && !def.isPot) {
         // 嫁接版 / 沙盒嫁接：把新植物优雅叠层嫁接到同一格上方！
@@ -2358,14 +2455,16 @@ window.PVZ = window.PVZ || {};
       this.time += dt;
 
       if (this.state === 'pan_out') {
-        this.cameraX += (this.targetCameraX - this.cameraX) * Math.min(1, dt * 4.5);
-        if (Math.abs(this.cameraX - this.targetCameraX) < 1.5) {
-          this.cameraX = this.targetCameraX;
+        this.cameraPan += (this.targetCameraPan - this.cameraPan) * Math.min(1, dt * 6.2);
+        if (Math.abs(this.cameraPan - this.targetCameraPan) < 0.018) {
+          this.cameraPan = this.targetCameraPan;
           this.state = 'chooser';
+          this.ui.showSeedChooser(this.levelConfig);
         }
       } else if (this.state === 'pan_in') {
-        this.cameraX += (this.targetCameraX - this.cameraX) * Math.min(1, dt * 5.0);
-        if (Math.abs(this.cameraX - this.targetCameraX) < 1.5) {
+        this.cameraPan += (this.targetCameraPan - this.cameraPan) * Math.min(1, dt * 5.8);
+        if (Math.abs(this.cameraPan - this.targetCameraPan) < 0.015) {
+          this.cameraPan = 0;
           this.cameraX = 0;
           this.beginReadySequence();
         }
@@ -2413,16 +2512,15 @@ window.PVZ = window.PVZ || {};
         for (const id of this.deck) {
           if (this.cooldowns[id] > 0) {
             this.cooldowns[id] = Math.max(0, this.cooldowns[id] - gdt);
-            if (this.cooldowns[id] === 0) {
-              this.ui.flashCardReady(id);
-            }
           }
         }
         const skipSkySun = this.mode === 'sandbox' && this.sandboxOpts.infSun;
         if (this.scene.skySunInterval > 0 && !skipSkySun) {
           this.skySunTimer -= gdt;
           if (this.skySunTimer <= 0) {
-            this.skySunTimer = this.scene.skySunInterval + Math.random() * 2.4;
+            // 原版 PvZ1 自然阳光渐进间隔公式：min(9.5, 4.25 + 0.1 * n) + rand(0..2.75)s
+            this.skySunCount = (this.skySunCount || 0) + 1;
+            this.skySunTimer = Math.min(9.5, 4.25 + 0.1 * this.skySunCount) + Math.random() * 2.75;
             this.spawnSun(0, 0, 25, false, false);
           }
         }
@@ -2481,19 +2579,41 @@ window.PVZ = window.PVZ || {};
         this.ui.updateCallWaveButton(false);
       } else {
         const hasMoreWaves = this.mode === 'endless' || this.waveIndex < this.totalWaves;
-        if (hasMoreWaves) {
-          this.waveTimer -= gdt;
-          // 清完当前波僵尸后的缓冲窗口：前 3 波给足 12 秒安心发育，之后 9.5 秒（想快可随时点提前召怪）
-          const clearWait = this.waveIndex <= 3 ? 12.0 : 9.5;
-          if (this.waveIndex > 0 && aliveEnemies === 0 && this.waveTimer > clearWait) {
-            this.waveTimer = clearWait;
+        if (aliveEnemies > 0) {
+          this.ambientGroanTimer -= gdt;
+          if (this.ambientGroanTimer <= 0) {
+            this.ambientGroanTimer = 14 + Math.random() * 9;
+            Audio.sfxZombieGroan();
           }
-          if (this.waveTimer <= 0) this.spawnNextWave();
-        } else if (aliveEnemies === 0) {
+        }
+        if (hasMoreWaves) {
+          if (!this.pendingHugeWave) {
+            this.waveTimer -= gdt;
+            // 原版 PvZ1 节奏刷新：清场后快速过渡（告别 10 秒空场冷场），或当前波血量削减 ≥62% 时自动提前刷新！
+            if (this.waveIndex > 0) {
+              if (aliveEnemies === 0) {
+                const clearWait = this.waveIndex <= 2 ? 5.0 : 2.6;
+                if (this.waveTimer > clearWait) this.waveTimer = clearWait;
+              } else if (this.currentWaveInitialHp > 0 && this.currentWaveZombies.length > 0) {
+                let remHp = 0;
+                for (const wz of this.currentWaveZombies) {
+                  if (!wz.dead && !wz.charred && !wz.hypnotized && wz.dyingTimer <= 0) {
+                    remHp += Math.max(0, wz.hp) + Math.max(0, wz.armorHp) + Math.max(0, wz.shieldHp);
+                  }
+                }
+                if (remHp <= this.currentWaveInitialHp * 0.38) {
+                  const earlyWait = this.waveIndex <= 2 ? 7.5 : 4.5;
+                  if (this.waveTimer > earlyWait) this.waveTimer = earlyWait;
+                }
+              }
+            }
+            if (this.waveTimer <= 0) this.spawnNextWave();
+          }
+        } else if (aliveEnemies === 0 && !this.pendingHugeWave) {
           this.triggerVictory();
           return;
         }
-        this.ui.updateCallWaveButton(hasMoreWaves && aliveEnemies === 0 && this.waveTimer > 1.5);
+        this.ui.updateCallWaveButton(hasMoreWaves && !this.pendingHugeWave && aliveEnemies === 0 && this.waveTimer > 1.5);
       }
 
       // 墓碑震动计时衰减
@@ -2569,26 +2689,31 @@ window.PVZ = window.PVZ || {};
 
       for (const m of this.lawnmowers) m.update(gdt);
 
-      // 阳光更新
+      // 阳光更新（二次贝塞尔曲线吸光 + 植物落地轻弹 + 自然阳光微风飘移）
       for (let i = this.suns.length - 1; i >= 0; i--) {
         const s = this.suns[i];
         if (s.collecting) {
           const tx = 48;
           const ty = 44;
-          s.x += (tx - s.x) * Math.min(1, dt * 11.5);
-          s.y += (ty - s.y) * Math.min(1, dt * 11.5);
-          if (Math.random() < dt * 22) {
+          if (s.collectDur) {
+            s.collectT = Math.min(1, (s.collectT || 0) + dt / s.collectDur);
+            // Smooth ease-in-out cubic
+            const t = s.collectT < 0.5
+              ? 4 * s.collectT * s.collectT * s.collectT
+              : 1 - Math.pow(-2 * s.collectT + 2, 3) / 2;
+            const omt = 1 - t;
+            s.x = omt * omt * s.startX + 2 * omt * t * s.ctrlX + t * t * tx;
+            s.y = omt * omt * s.startY + 2 * omt * t * s.ctrlY + t * t * ty;
+          } else {
+            s.x += (tx - s.x) * Math.min(1, dt * 11.5);
+            s.y += (ty - s.y) * Math.min(1, dt * 11.5);
+          }
+          if (Math.random() < dt * 20) {
             this.particles.spawnBurst(s.x, s.y, ['#fff9db', '#ffe066'], 1, { speedMax: 35, gravity: 10, sizeMin: 2, sizeMax: 4, lifeMax: 0.28 });
           }
-          if (Math.hypot(s.x - tx, s.y - ty) < 18) {
+          if ((s.collectDur && s.collectT >= 1) || Math.hypot(s.x - tx, s.y - ty) < 18) {
             this.sun += s.amount;
             this.particles.spawnPopup(84, 62, `+${s.amount}`, '#ffe066', 0.8);
-            const sunEl = document.getElementById('sun-value');
-            if (sunEl) {
-              sunEl.classList.remove('sun-pop');
-              void sunEl.offsetWidth;
-              sunEl.classList.add('sun-pop');
-            }
             this.suns.splice(i, 1);
             this.ui.updateHUD(true);
           }
@@ -2598,14 +2723,25 @@ window.PVZ = window.PVZ || {};
           s.vy += 480 * gdt;
           s.x += s.vx * gdt;
           s.y += s.vy * gdt;
-          if (s.y >= s.targetY) { s.y = s.targetY; s.landed = true; }
+          if (s.y >= s.targetY) {
+            s.y = s.targetY;
+            if (!s.bounced) {
+              s.bounced = true;
+              s.vy = -52;
+              s.vx *= 0.35;
+            } else {
+              s.landed = true;
+            }
+          }
         } else if (!s.landed) {
           s.y += s.vy * gdt;
+          if (s.baseX !== undefined && s.swayAmp) {
+            s.x = s.baseX + Math.sin(this.time * s.swayFreq + s.phase) * s.swayAmp;
+          }
           if (s.y >= s.targetY) { s.y = s.targetY; s.landed = true; }
         }
         if (this.autoCollectSun && s.landed) {
-          s.collecting = true;
-          Audio.sfxSun();
+          this.collectSun(s);
         }
         s.life -= gdt;
         if (s.life <= 0) this.suns.splice(i, 1);
@@ -2685,7 +2821,15 @@ window.PVZ = window.PVZ || {};
         sx += Math.sin(this.time * 42) * amp;
         sy += Math.cos(this.time * 35) * amp * 0.65;
       }
-      ctx.translate(sx, sy);
+      // 进关宽景虚拟运镜（pan: 0->1 平滑右扫聚焦街道尸群，回拉归位 1.0x，100% 零黑边零拉伸！）
+      const pan = this.cameraPan || 0;
+      if (pan > 0.001) {
+        const panScale = 1 + pan * 0.085;
+        ctx.translate(-pan * 108.8 + sx, -pan * 30.6 + sy);
+        ctx.scale(panScale, panScale);
+      } else {
+        ctx.translate(sx, sy);
+      }
 
       Renderer.drawEnvironment(
         ctx, this.scene, this.time,
@@ -2738,44 +2882,6 @@ window.PVZ = window.PVZ || {};
       renderables.sort((a, b) => a.y - b.y);
       for (const item of renderables) item.draw();
 
-      if (this.state === 'playing' && this.selectedPlant && this.hoverCell && this.hoverCell.valid) {
-        const pos = this.cellCenter(this.hoverCell.row, this.hoverCell.col);
-        ctx.save();
-        ctx.globalAlpha = 0.65;
-        if (this.mode === 'izombie') {
-          Renderer.drawZombiePortrait(ctx, this.selectedPlant, pos.x, pos.y - 10, 0.95, this.time);
-        } else if (this.mode === 'mystery') {
-          ctx.font = '44px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('🎁', pos.x, pos.y + 12);
-        } else {
-          // 实时融合提示标签：当悬停在可融合植物上直接预览融合结果！
-          const tile = this.getTile(this.hoverCell.row, this.hoverCell.col);
-          const allowFusion = this.mode === 'fusion' || this.mode === 'hybrid' || this.mode === 'bossrush' || (this.mode === 'sandbox' && this.sandboxOpts.fusionEnabled);
-          const fHit = allowFusion && window.PVZ.Fusion
-            ? window.PVZ.Fusion.findFusionForTile(tile, this.selectedPlant)
-            : null;
-          if (fHit) {
-            const resDef = Config.PLANTS[fHit.recipe.result];
-            Renderer.drawPlantPortrait(ctx, fHit.recipe.result, pos.x, pos.y - 8, 1.12, this.time);
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = 'rgba(20, 12, 4, 0.88)';
-            ctx.beginPath();
-            ctx.roundRect(pos.x - 74, pos.y - 78, 148, 24, 8);
-            ctx.fill();
-            ctx.fillStyle = fHit.recipe.tier >= 3 ? '#ffe066' : '#74c0fc';
-            ctx.font = '900 12px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(`⚡ 融合 -> ${resDef.name}`, pos.x, pos.y - 62);
-          } else {
-            if (this.selectedPlant === 'explodenut') ctx.filter = 'hue-rotate(-32deg) saturate(2.4)';
-            Renderer.drawPlantPortrait(ctx, this.selectedPlant === 'explodenut' ? 'wallnut' : this.selectedPlant, pos.x, pos.y, 1.05, this.time);
-            ctx.filter = 'none';
-          }
-        }
-        ctx.restore();
-      }
-
       if (this.zomboss && !this.zomboss.dead) {
         Renderer.drawZomboss(ctx, this.zomboss, this.time);
       }
@@ -2818,18 +2924,21 @@ window.PVZ = window.PVZ || {};
             ctx.font = '38px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('🎁', this.mouse.worldX, this.mouse.worldY + 12);
+          } else if (this.selectedPlant === 'explodenut') {
+            const wSp = window.PVZ.WorldArt && window.PVZ.WorldArt.getSprite('plant_wallnut');
+            if (wSp) {
+              Renderer.drawTintedSprite(ctx, wSp, 0, 0, wSp.naturalWidth || 256, wSp.naturalHeight || 256, this.mouse.worldX - 38, this.mouse.worldY - 38, 76, 76, '#ff3b30', 0.48);
+            } else {
+              Renderer.drawPlantPortrait(ctx, 'wallnut', this.mouse.worldX, this.mouse.worldY, 0.9, this.time);
+            }
           } else {
-            if (this.selectedPlant === 'explodenut') ctx.filter = 'hue-rotate(-32deg) saturate(2.4)';
-            Renderer.drawPlantPortrait(ctx, this.selectedPlant === 'explodenut' ? 'wallnut' : this.selectedPlant, this.mouse.worldX, this.mouse.worldY, 0.9, this.time);
-            ctx.filter = 'none';
+            Renderer.drawPlantPortrait(ctx, this.selectedPlant, this.mouse.worldX, this.mouse.worldY, 0.9, this.time);
           }
           ctx.restore();
         } else if (this.shovelActive) {
-          ctx.save();
-          ctx.font = '40px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('⛏️', this.mouse.worldX + 6, this.mouse.worldY + 12);
-          ctx.restore();
+          const hoverTile = this.hoverCell ? this.getTile(this.hoverCell.row, this.hoverCell.col) : null;
+          const hasRemovable = !!(hoverTile && (hoverTile.plant || hoverTile.armor || hoverTile.carrier || (hoverTile.grafts && hoverTile.grafts.length > 0)));
+          Renderer.drawShovelCursor(ctx, this.mouse.worldX, this.mouse.worldY, hasRemovable, this.time);
         } else if (this.pfActive) {
           Renderer.drawPlantFoodDrop(ctx, { x: this.mouse.worldX, y: this.mouse.worldY }, this.time);
         } else if (this.mode === 'whack') {
@@ -2866,9 +2975,7 @@ window.PVZ = window.PVZ || {};
       // 2. 阳光（宽容半径 56px，触屏额外 +14px）
       for (const s of this.suns) {
         if (!s.collecting && Math.hypot(worldX - s.x, worldY - s.y) < 56 + touchBonus) {
-          s.collecting = true;
-          Audio.sfxSun();
-          this.particles.spawnBurst(s.x, s.y, ['#fff3bf', '#ffd43b'], 8, { speedMax: 110, gravity: 40 });
+          this.collectSun(s);
           return true;
         }
       }
