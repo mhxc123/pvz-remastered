@@ -94,8 +94,9 @@ window.PVZ = window.PVZ || {};
       this.plantInitBurstDone = false;
     }
 
-    takeDamage(amount, attacker = null) {
-      if (this.def.instant || this.squashState !== 'idle') return;
+    takeDamage(amount, attacker = null, opts = null) {
+      const stolenByBungee = !!(opts && opts.stolenByBungee);
+      if (this.def.instant || (!stolenByBungee && this.squashState !== 'idle')) return;
       const g = this.game;
       // 魅惑菇被非Boss非载具僵尸啃咬时触发策反！
       if (this.type === 'hypnoshroom' && !this.asleep && attacker && !attacker.hypnotized && !attacker.isBoss && !attacker.def.isVehicle) {
@@ -159,6 +160,12 @@ window.PVZ = window.PVZ || {};
       }
       this.hp -= amount;
       this.hitFlash = 0.12;
+      // 我是僵尸：啃咬向日葵过半血先爆出 2 颗物理弹跳阳光，制造原版边啃边爆光的爽感！
+      if (g.mode === 'izombie' && !stolenByBungee && (this.type === 'sunflower' || this.type === 'twinsunflower') && !this._izHalfBurst && this.hp > 0 && this.hp <= this.maxHp * 0.52) {
+        this._izHalfBurst = true;
+        for (let k = 0; k < 2; k++) g.spawnIZombieSun(this.x, this.y - 12, 25);
+        g.particles.spawnBurst(this.x, this.y - 10, ['#ffe066', '#ffd43b', '#fff3bf'], 10, { speedMax: 160 });
+      }
       if (this.hp <= 0) {
         // 圣光爆裂神藤：破壳触发 3×3 圣光核爆并在原地自动重生护盾一次！
         if (this.def.isExplodeVine) {
@@ -212,13 +219,14 @@ window.PVZ = window.PVZ || {};
             }
           }
         }
-        // 我是僵尸模式：吃掉敌方向日葵爆出 +200 阳光奖励！
-        if (g.mode === 'izombie' && (this.type === 'sunflower' || this.type === 'twinsunflower')) {
-          g.sun += 200;
-          window.PVZ.Audio.sfxSun();
-          g.particles.spawnBurst(this.x, this.y - 12, ['#ffe066', '#ffd43b', '#fff3bf'], 18, { speedMax: 200 });
-          g.particles.spawnPopup(this.x, this.y - 38, '☀️ 吃掉向日葵 +200!', '#ffe066', 1.25);
-          g.ui.updateHUD(true);
+        // 我是僵尸模式：啃光敌方向日葵爆出物理弹跳阳光雨（总计 8×25 = 200☀️，蹦极偷走不爆阳光！）
+        if (g.mode === 'izombie' && !stolenByBungee && (this.type === 'sunflower' || this.type === 'twinsunflower')) {
+          const burstCount = this._izHalfBurst ? 6 : 8;
+          for (let k = 0; k < burstCount; k++) {
+            g.spawnIZombieSun(this.x + (Math.random() - 0.5) * 18, this.y - 14, 25);
+          }
+          g.particles.spawnBurst(this.x, this.y - 12, ['#ffe066', '#ffd43b', '#fff3bf'], 22, { speedMax: 230, lift: 95 });
+          g.particles.spawnPopup(this.x, this.y - 38, '☀️ 爆出阳光雨 +200!', '#ffe066', 1.3);
         }
       }
     }
@@ -1503,8 +1511,8 @@ window.PVZ = window.PVZ || {};
         return;
       }
 
-      // 2. 产阳光类（向日葵 / 双子 / 阳光菇 + 杂交双栖产光植物不提前 return！）
-      if (this.def.sunInterval) {
+      // 2. 产阳光类（我是僵尸模式下敌方向日葵不主动产光，必须啃食爆光！）
+      if (this.def.sunInterval && g.mode !== 'izombie') {
         if (this.type === 'sunshroom' && !this.grown) {
           this.growTimer -= dt;
           if (this.growTimer <= 0) {
@@ -2087,7 +2095,7 @@ window.PVZ = window.PVZ || {};
           }
         } else {
           const trigger = g.zombies.some(
-            (z) => !z.dead && !z.charred && !z.hypnotized && z.row === this.row && z.jumpHeight < 12 && Math.abs(z.x - this.x) < 48
+            (z) => !z.dead && !z.charred && !z.hypnotized && !z.isBungee && z.row === this.row && z.jumpHeight < 12 && Math.abs(z.x - this.x) < 48
           );
           if (trigger) {
             this.dead = true;
@@ -3734,6 +3742,32 @@ window.PVZ = window.PVZ || {};
         return;
       }
 
+      // 我是僵尸模式：停在脑盘前咀嚼大脑（带节拍啃食反馈与大脑残缺动画！）
+      if (this.eatingBrain && g.mode === 'izombie') {
+        const br = g.brains[this.row];
+        if (!br || br.eaten) {
+          this.eatingBrain = false;
+          this.dead = true;
+          return;
+        }
+        this.eating = true;
+        this.bitePhase += dt * slowFactor * 9.5;
+        br.hp = Math.max(0, (br.hp !== undefined ? br.hp : 100) - 95 * slowFactor * dt);
+        br.bitePulse = 0.22;
+        this.eatSoundTimer -= dt;
+        if (this.eatSoundTimer <= 0) {
+          this.eatSoundTimer = 0.34;
+          window.PVZ.Audio.sfxChomp();
+          g.particles.spawnBurst(br.x + 4, br.y - 4, ['#ffc9de', '#f06595', '#f783ac'], 6, { speedMax: 115, lift: 55 });
+        }
+        if (br.hp <= 0) {
+          this.eatingBrain = false;
+          g.eatBrain(this.row, this.x, this.y);
+          this.dead = true;
+        }
+        return;
+      }
+
       // 蹦极僵尸独立状态机：预警红靶 -> 空降 -> 保护伞反制或抓植物升空！
       if (this.isBungee) {
         if (this.bungeeState === 'warning') {
@@ -3762,7 +3796,7 @@ window.PVZ = window.PVZ || {};
               const victim = tile && (tile.plant || tile.carrier);
               if (victim && !victim.dead && !victim.def.instant) {
                 this.stolenPlantType = victim.type;
-                victim.takeDamage(9999);
+                victim.takeDamage(9999, null, { stolenByBungee: true });
                 g.particles.spawnPopup(this.x, this.y - 46, '😱 植物被偷走!', '#ff6b6b', 1.15);
               }
             }
@@ -4210,11 +4244,17 @@ window.PVZ = window.PVZ || {};
     checkMowerAndHouse() {
       const g = this.game;
       const mBounds = g.getRowMetrics(this.row);
-      // 我是僵尸模式：冲过左边界吃掉该路大脑！
+      // 我是僵尸模式：冲到脑盘前停下张嘴啃食大脑！
       if (g.mode === 'izombie') {
-        if (this.x <= mBounds.xLeft - 14) {
-          g.eatBrain(this.row, this.x, this.y);
-          this.dead = true;
+        const br = g.brains[this.row];
+        if (this.x <= mBounds.xLeft - 10) {
+          if (br && !br.eaten) {
+            this.x = mBounds.xLeft - 10;
+            this.eatingBrain = true;
+            this.eatSoundTimer = 0.05;
+          } else if (this.x < mBounds.xLeft - 72) {
+            this.dead = true;
+          }
         }
         return;
       }

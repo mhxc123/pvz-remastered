@@ -560,9 +560,10 @@ window.PVZ = window.PVZ || {};
     }
 
     sfxVaseBreak() {
-      this.playNoise(0.18, 0.34, 1500, 'bandpass');
-      this.playTone(460, 0.12, 'triangle', 0.22, 'sfx', 180);
-      this.playTone(720, 0.08, 'sine', 0.14, 'sfx', 320, 0.04);
+      this.playNoise(0.2, 0.36, 1650, 'bandpass');
+      this.playTone(540, 0.11, 'triangle', 0.24, 'sfx', 190);
+      this.playTone(860, 0.085, 'sine', 0.16, 'sfx', 360, 0.03);
+      this.playTone(1240, 0.06, 'triangle', 0.11, 'sfx', 680, 0.055);
     }
 
     sfxUmbrellaBounce() {
@@ -630,6 +631,12 @@ window.PVZ = window.PVZ || {};
       this.playNoise(0.11, 0.34, 650, 'lowpass');
       this.playTone(pitch, 0.12, 'triangle', 0.34, 'sfx', pitch * 0.45);
       this.playTone(pitch * 2.1, 0.09, 'sine', 0.18, 'sfx', pitch * 2.8, 0.03);
+    }
+
+    sfxWhackMiss() {
+      if (!this._canPlay('whack_miss', 90)) return;
+      this.playTone(120, 0.11, 'triangle', 0.26, 'sfx', 54);
+      this.playNoise(0.1, 0.22, 340, 'lowpass');
     }
 
     sfxJackBoxTick(step = 0) {

@@ -1075,7 +1075,7 @@ window.PVZ = window.PVZ || {};
       img.style.objectFit = 'contain';
       img.decoding = 'async';
       img.draggable = false;
-      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v63';
+      const ver = (window.PVZ.WorldArt && window.PVZ.WorldArt.version) || 'v64';
       // 注意：绝不能在 transform:scale 容器内使用 loading="lazy"（iOS Safari WebKit 已知 Bug 会导致卡片图片永远不触发加载！）
       // 且与 WorldArt 统一使用 ?v=${ver} 共享 100% 浏览器缓存，杜绝重复下载！
       img.onerror = () => {
@@ -1527,6 +1527,7 @@ window.PVZ = window.PVZ || {};
       } else {
         this.game.selectedConveyorUid = cardObj.uid;
         this.game.selectedPlant = cardObj.plantId;
+        Audio.sfxSeedLift();
       }
       this.updateHUD();
       this.renderConveyorBelt();
@@ -2074,6 +2075,8 @@ window.PVZ = window.PVZ || {};
       this.game.zomboss = null;
       this.game.vases = [];
       this.game.brains = [];
+      this.game._whackCursorOn = false;
+      if (this.game.canvas) this.game.canvas.classList.remove('whack-cursor');
       this.game.initTitleBackdrop();
       this.refreshTitleStats();
       Audio.startBGM('menu');
@@ -2081,11 +2084,20 @@ window.PVZ = window.PVZ || {};
 
     showResult(victory, unlockedPlantName) {
       this.lastResultVictory = !!victory;
-      this.el['result-emblem'].textContent = victory ? '🏆' : '🧟';
-      this.el['result-title'].textContent = victory ? '花园守卫成功！' : '防线失守！';
-      this.el['result-subtitle'].textContent = victory
-        ? `你成功击退了【${this.game.levelConfig.name}】的全部僵尸！`
-        : '别灰心，去戴夫商店强化或调整卡组后再战！';
+      if (this.game.canvas) this.game.canvas.classList.remove('whack-cursor');
+      this.game._whackCursorOn = false;
+      const isIZ = this.game.mode === 'izombie';
+      this.el['result-emblem'].textContent = victory ? (isIZ ? '🧠' : '🏆') : (isIZ ? '☀️' : '🧟');
+      this.el['result-title'].textContent = isIZ
+        ? (victory ? '僵尸狂欢大胜利！' : '阳光耗尽！')
+        : (victory ? '花园守卫成功！' : '防线失守！');
+      this.el['result-subtitle'].textContent = isIZ
+        ? (victory
+          ? `你的僵尸军团成功吃光了【${this.game.levelConfig.name}】的全部大脑！`
+          : '未能吃光全部大脑，调整兵种搭配与投放路线再试一次！')
+        : (victory
+          ? `你成功击退了【${this.game.levelConfig.name}】的全部僵尸！`
+          : '别灰心，去戴夫商店强化或调整卡组后再战！');
 
       if (victory && unlockedPlantName) {
         this.el['result-unlock-box'].textContent = `🌟 解锁新植物伙伴：【${unlockedPlantName}】！`;

@@ -414,6 +414,24 @@ window.PVZ = window.PVZ || {};
             ctx.moveTo(-8, ry); ctx.lineTo(8, ry);
           }
           ctx.stroke();
+        } else if (d.kind === 'vase_brown' || d.kind === 'vase_green') {
+          const isG = d.kind === 'vase_green';
+          ctx.fillStyle = isG ? '#40c057' : '#d27342';
+          ctx.strokeStyle = isG ? '#1b5e20' : '#5e2c11';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-10, -6);
+          ctx.lineTo(7, -9);
+          ctx.lineTo(11, 5);
+          ctx.lineTo(-4, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = isG ? 'rgba(211, 249, 216, 0.55)' : 'rgba(255, 228, 196, 0.45)';
+          ctx.beginPath();
+          ctx.moveTo(-6, -4); ctx.lineTo(4, -6); ctx.lineTo(1, 0);
+          ctx.closePath();
+          ctx.fill();
         }
         ctx.restore();
       }

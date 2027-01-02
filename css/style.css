@@ -67,6 +67,9 @@ html, body {
   height: 720px;
   cursor: pointer;
 }
+#game-canvas.whack-cursor {
+  cursor: none;
+}
 
 .hidden {
   display: none !important;

@@ -25,6 +25,8 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.hitStopTimer = 0;
+      this.lastPointerType = 'mouse';
       this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
 
       // 游戏时间轴任务调度器 & 跨局定时器防护
@@ -58,6 +60,10 @@ window.PVZ = window.PVZ || {};
       this.vases = [];
       this.brains = [];
       this.rakes = [];
+      this.flyingVaseCards = [];
+      this._vaseCardOverflowQueue = [];
+      this._izWinScheduled = false;
+      this.hitStopTimer = 0;
       this.zomboss = null;
       this.vaseStage = 1;
       this.izombieStage = 1;
@@ -497,26 +503,41 @@ window.PVZ = window.PVZ || {};
         pool: ['basic', 'conehead', 'buckethead', 'football', 'gargantuar']
       };
       this.setupStage(scene, 0, 1, this.levelConfig.pool, false);
-      // 布置 18~25 个神秘陶罐（35% 绿罐必出植物卡，65% 棕罐随机植物或伏击僵尸！）
+      // 布置神秘陶罐（约 40% 绿罐含必出 1 株路灯花照罐透视，第 2+ 关巨人封顶且不贴脸最左列！）
       const startCol = stage === 1 ? 4 : 3;
       const cells = [];
       for (let r = 0; r < scene.rows; r++) {
         for (let c = startCol; c < scene.cols; c++) cells.push({ row: r, col: c });
       }
-      // 洗牌分配内容
       for (let i = cells.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [cells[i], cells[j]] = [cells[j], cells[i]];
       }
       const plantLoot = ['peashooter', 'repeater', 'snowpea', 'squash', 'wallnut', 'potatomine', 'threepeater', 'cherrybomb', 'chomper', 'kernelpult'];
-      const zombieLoot = stage === 1
-        ? ['basic', 'basic', 'basic', 'conehead', 'conehead', 'buckethead', 'newspaper']
-        : ['basic', 'conehead', 'conehead', 'buckethead', 'screendoor', 'football', 'gargantuar'];
       const plantCount = Math.ceil(cells.length * 0.48);
+      const greenCount = Math.max(4, Math.round(plantCount * 0.42));
+      const maxGargs = stage === 1 ? 0 : (stage === 2 ? 1 : 2);
+      const baseZombiePool = stage === 1
+        ? ['basic', 'basic', 'basic', 'conehead', 'conehead', 'buckethead', 'newspaper']
+        : ['basic', 'conehead', 'conehead', 'buckethead', 'screendoor', 'football', 'newspaper'];
+      let gargsPlaced = 0;
+
       cells.forEach((cell, idx) => {
         const pos = this.cellCenter(cell.row, cell.col);
         const isPlant = idx < plantCount;
-        const isGreen = isPlant && idx < Math.ceil(plantCount * 0.65);
+        const isGreen = isPlant && idx < greenCount;
+        let rewardId;
+        if (isPlant) {
+          // 绿罐 0 号固定保底给 1 株【路灯花】，完美还原原版 PvZ1 照罐透视核心策略！
+          rewardId = idx === 0 ? 'plantern' : plantLoot[(idx - 1) % plantLoot.length];
+        } else {
+          if (gargsPlaced < maxGargs && cell.col > startCol) {
+            rewardId = 'gargantuar';
+            gargsPlaced++;
+          } else {
+            rewardId = baseZombiePool[Math.floor(Math.random() * baseZombiePool.length)];
+          }
+        }
         this.vases.push({
           id: `v_${idx}`,
           row: cell.row,
@@ -526,9 +547,7 @@ window.PVZ = window.PVZ || {};
           isGreen,
           phase: Math.random() * 6,
           rewardType: isPlant ? 'plant' : 'zombie',
-          rewardId: isPlant
-            ? plantLoot[idx % plantLoot.length]
-            : zombieLoot[Math.min(zombieLoot.length - 1, Math.floor(Math.random() * zombieLoot.length))]
+          rewardId
         });
       });
       this.totalVasesInitial = this.vases.length;
@@ -560,7 +579,7 @@ window.PVZ = window.PVZ || {};
       this.brains = [];
       for (let r = 0; r < scene.rows; r++) {
         const m = this.getRowMetrics(r);
-        this.brains.push({ row: r, x: m.xLeft - 42, y: m.yCenter, eaten: false });
+        this.brains.push({ row: r, x: m.xLeft - 42, y: m.yCenter, eaten: false, hp: 100, bitePulse: 0 });
       }
       // 布置敌方植物防线
       lv.layout.forEach((rowItems, r) => {
@@ -581,38 +600,85 @@ window.PVZ = window.PVZ || {};
       const br = this.brains[row];
       if (!br || br.eaten) return;
       br.eaten = true;
+      br.hp = 0;
       Audio.sfxBrainEat();
       this.sun += 50;
-      this.particles.spawnBurst(br.x, br.y, ['#ffc9de', '#f06595', '#ffe066'], 20, { speedMax: 210 });
-      this.particles.spawnPopup(br.x + 40, br.y - 26, '🧠 吃掉大脑! +50☀️', '#f783ac', 1.3);
+      this.particles.spawnBurst(br.x, br.y, ['#ffc9de', '#f06595', '#ffe066'], 24, { speedMax: 230, lift: 80 });
+      this.particles.spawnPopup(br.x + 42, br.y - 26, '🧠 吃掉大脑! +50☀️', '#f783ac', 1.35);
       this.ui.updateHUD(true);
       this.ui.updateProgress();
-      if (this.brains.every((b) => b.eaten)) {
-        this.triggerVictory();
+      if (this.brains.every((b) => b.eaten) && !this._izWinScheduled) {
+        this._izWinScheduled = true;
+        this.ui.showBanner('大 脑 全 灭 ！', 'gold', 1200);
+        this.scheduleUiTimer(850, () => {
+          if (this.state === 'playing') this.triggerVictory();
+        });
       }
     }
 
-    trySmashVaseAt(row, col) {
-      const idx = this.vases.findIndex((v) => v.row === row && v.col === col);
+    findVaseAtPos(worldX, worldY, touchBonus = 0) {
+      let best = null;
+      let bestD = 48 + touchBonus;
+      for (const v of this.vases) {
+        const d = Math.hypot(worldX - v.x, worldY - (v.y - 10));
+        if (d < bestD) {
+          bestD = d;
+          best = v;
+        }
+      }
+      return best;
+    }
+
+    trySmashVaseAt(row, col, directVase = null) {
+      const idx = directVase
+        ? this.vases.indexOf(directVase)
+        : this.vases.findIndex((v) => v.row === row && v.col === col);
       if (idx === -1) return false;
       const v = this.vases[idx];
+
+      // 传送带满 8 张防溢出保护：绿罐阻止误砸防吞卡，棕罐植物则自动进候补队列待空位立刻滑入！
+      const usedBeltSlots = this.conveyorCards.length + (this.flyingVaseCards ? this.flyingVaseCards.length : 0);
+      if (v.isGreen && usedBeltSlots >= 8) {
+        Audio.sfxError();
+        this.particles.spawnPopup(v.x, v.y - 34, '⚠️ 传送带已满(8/8)，先种下植物再砸绿罐！', '#ffd43b', 1.0);
+        return true;
+      }
+
       this.vases.splice(idx, 1);
       Audio.sfxVaseBreak();
-      this.shake(0.14, 4);
+      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.042);
+      this.shake(0.16, 5);
+      const shardKind = v.isGreen ? 'vase_green' : 'vase_brown';
+      for (let k = 0; k < 3; k++) {
+        this.particles.spawnDebris(v.x + (Math.random() - 0.5) * 18, v.y - 16, v.y + 30, shardKind);
+      }
+      this.particles.spawnRing(v.x, v.y - 8, 56, v.isGreen ? '#69db7c' : '#e89b62', 5);
       this.particles.spawnBurst(
-        v.x, v.y,
+        v.x, v.y - 8,
         v.isGreen ? ['#51cf66', '#b2f2bb', '#2b8a3e'] : ['#cf6a3b', '#8d4a26', '#f3c69f'],
-        18, { speedMax: 210, shape: 'rect' }
+        20, { speedMax: 230, lift: 90, shape: 'rect' }
       );
       if (v.rewardType === 'plant') {
         const pDef = Config.PLANTS[v.rewardId];
-        this.conveyorCards.push({
-          uid: `vb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        const targetSlot = Math.min(7, usedBeltSlots);
+        const destX = 128 + targetSlot * 64;
+        const destY = 48;
+        this.flyingVaseCards.push({
           plantId: v.rewardId,
-          x: 6 + this.conveyorCards.length * 64
+          startX: v.x,
+          startY: v.y - 14,
+          ctrlX: (v.x + destX) * 0.5,
+          ctrlY: Math.min(v.y - 120, 120),
+          destX,
+          destY,
+          x: v.x,
+          y: v.y - 14,
+          t: 0,
+          dur: 0.36,
+          scale: 1.0,
+          rot: 0
         });
-        this.particles.spawnPopup(v.x, v.y - 30, `🌱 获得【${pDef.name}】!`, '#8ce959', 1.05);
-        this.ui.renderConveyorBelt();
+        this.particles.spawnPopup(v.x, v.y - 32, `🌱 获得【${pDef.name}】!`, '#8ce959', 1.1);
       } else {
         const z = new Zombie(v.rewardId, v.row, v.x, this);
         this.zombies.push(z);
@@ -665,11 +731,13 @@ window.PVZ = window.PVZ || {};
         waveScale: 1.35
       };
       this.setupStage(scene, 0, 12, pool, false);
+      this.waveTimer = 6.5;
+      this._bowlingPlainStreak = 0;
       const starters = ['wallnut', 'wallnut', 'explodenut', 'wallnut'];
       starters.forEach((pid, i) => {
         this.conveyorCards.push({ uid: `bw_${Date.now()}_${i}`, plantId: pid, x: 10 + i * 64 });
       });
-      this.conveyorTimer = 2.0;
+      this.conveyorTimer = 1.8;
       this.totalVasesInitial = this.vases.length;
       this.beginReadySequence();
     }
@@ -1128,45 +1196,66 @@ window.PVZ = window.PVZ || {};
       }
     }
 
-    tryWhackAt(worldX, worldY) {
-      this.malletSwingTimer = 0.18;
+    tryWhackAt(worldX, worldY, touchBonus = 0) {
+      this.malletSwingTimer = 0.22;
+      const hitRadius = 68 + touchBonus;
       let hit = null;
-      let bestDist = 66;
+      let bestScore = Infinity;
+      // 多僵尸重叠时在命中半径内优先打击最靠左（最具威胁）的僵尸！
       for (const z of this.zombies) {
         if (z.dead || z.charred || z.dyingTimer > 0 || z.hypnotized) continue;
         const d = Math.hypot(worldX - z.x, worldY - (z.y - 16));
-        if (d < bestDist) {
-          bestDist = d;
-          hit = z;
+        if (d < hitRadius) {
+          const score = z.x * 0.45 + d;
+          if (score < bestScore) {
+            bestScore = score;
+            hit = z;
+          }
         }
       }
       if (!hit) {
-        Audio.sfxPlant(false);
-        this.particles.spawnBurst(worldX, worldY + 12, ['#7a5230', '#adb5bd'], 5, { speedMax: 75 });
+        Audio.sfxWhackMiss();
+        this.particles.spawnCrater(worldX, worldY + 14, 18);
+        this.particles.spawnBurst(worldX, worldY + 12, ['#7a5230', '#adb5bd', '#495057'], 8, { speedMax: 105, lift: 45 });
         return false;
+      }
+      // 命中顺手扫收周边 78px 内硬币/阳光，绝不被墓碑上的硬币吞掉锤击！
+      for (const c of this.coins) {
+        if (!c.collecting && Math.hypot(worldX - c.x, worldY - c.y) < 78) {
+          c.collecting = true;
+          Audio.sfxCoin(c.kind === 'diamond');
+        }
       }
       this.whackCombo++;
       this.whackComboTimer = 2.4;
       Audio.sfxWhack(this.whackCombo);
-      this.shake(0.11, Math.min(7, 3 + this.whackCombo * 0.4));
-      const dmg = 230 + Math.min(180, this.whackCombo * 18);
-      hit.takeDamage(dmg, { bypassShield: false });
-      this.particles.spawnRing(hit.x, hit.y - 18, 46, '#ffd43b', 5);
-      this.particles.spawnBurst(hit.x, hit.y - 22, ['#ffe066', '#ff922b', '#ffffff'], 12, { speedMax: 190 });
+      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.032);
+      this.shake(0.12, Math.min(8, 3.5 + this.whackCombo * 0.45));
+      const dmg = 235 + Math.min(180, this.whackCombo * 18);
+      // 过顶重锤无视正面报纸护盾，直接爆头重击！
+      hit.takeDamage(dmg, { bypassShield: true });
+      this.particles.spawnRing(hit.x, hit.y - 18, 50 + Math.min(24, this.whackCombo * 3), this.whackCombo >= 5 ? '#ff6b6b' : '#ffd43b', 5.5);
+      this.particles.spawnBurst(hit.x, hit.y - 22, ['#ffe066', '#ff922b', '#ffffff'], 15, { speedMax: 215, lift: 75 });
+      if (this.whackCombo >= 4) {
+        this.particles.spawnCrater(hit.x, hit.y + 22, 24);
+      }
+      const tag = this.whackCombo >= 6 ? 'SMASH!!' : this.whackCombo >= 3 ? 'WHACK!' : 'BONK!';
       this.particles.spawnPopup(
         hit.x,
-        hit.y - 54,
-        this.whackCombo >= 3 ? `🔨 暴击 -${dmg}! x${this.whackCombo}连击!` : `🔨 咚! -${dmg}`,
+        hit.y - 56,
+        this.whackCombo >= 3 ? `🔨 ${tag} -${dmg} (x${this.whackCombo})` : `🔨 ${tag} -${dmg}`,
         this.whackCombo >= 5 ? '#ff8787' : '#ffe066',
-        this.whackCombo >= 5 ? 1.25 : 1.05
+        this.whackCombo >= 5 ? 1.28 : 1.08
       );
       if (hit.dead || hit.dyingTimer > 0) {
         this.sun += 25;
-        this.save.coins += this.whackCombo >= 5 ? 25 : 15;
-        this.coinsEarnedThisMatch += this.whackCombo >= 5 ? 25 : 15;
+        const coinBonus = this.whackCombo >= 5 ? 25 : 15;
+        this.save.coins += coinBonus;
+        this.coinsEarnedThisMatch += coinBonus;
+        this.particles.spawnPopup(hit.x + 18, hit.y - 28, `+25☀️ +${coinBonus}🪙`, '#a8ff47', 0.9);
         this.ui.updateHUD(true);
-        this.ui.updateProgress();
       }
+      this.ui.updateProgress();
       if (this.whackCombo >= 8 && window.PVZ.Achievements) {
         window.PVZ.Achievements.unlock(this, 'whack_king');
       }
@@ -1180,6 +1269,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.hitStopTimer = 0;
       this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       this.cameraX = 0;
       this.targetCameraX = 0;
@@ -1222,6 +1312,10 @@ window.PVZ = window.PVZ || {};
       this.vases = [];
       this.brains = [];
       this.rakes = [];
+      this.flyingVaseCards = [];
+      this._vaseCardOverflowQueue = [];
+      this._izWinScheduled = false;
+      this.hitStopTimer = 0;
       this.zomboss = null;
       this.fogClearTimer = 0;
       this.malletSwingTimer = 0;
@@ -1407,18 +1501,35 @@ window.PVZ = window.PVZ || {};
         if (this.sandboxOpts.infSun && this.sun < 99999) this.sun = 99999;
         this.ui.updateCallWaveButton(false);
       } else if (this.mode === 'vasebreaker') {
+        let dirty = false;
+        while (this.conveyorCards.length < 8 && this._vaseCardOverflowQueue && this._vaseCardOverflowQueue.length > 0) {
+          const nextPid = this._vaseCardOverflowQueue.shift();
+          this.conveyorCards.push({
+            uid: `vb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            plantId: nextPid,
+            x: Math.max(460, 6 + this.conveyorCards.length * 64)
+          });
+          dirty = true;
+        }
         const cardStride = 64;
         for (let i = 0; i < this.conveyorCards.length; i++) {
           const card = this.conveyorCards[i];
           const minX = 6 + i * cardStride;
-          if (card.x > minX) card.x = Math.max(minX, card.x - 85 * dt);
+          if (card.x > minX) {
+            card.x = Math.max(minX, card.x - 140 * dt);
+            dirty = true;
+          }
         }
-        this.ui.renderConveyorBelt();
+        if (dirty) this.ui.renderConveyorBelt();
         return;
       }
       this.conveyorTimer -= dt;
       const isBowling = this.mode === 'bowling';
       const isBoss = !!this.zomboss;
+      // 保龄球防卡手提速：当传送带 <=2 张且场上有僵尸时加速补给！
+      if (isBowling && this.conveyorCards.length <= 2 && this.zombies.some((z) => !z.dead && z.dyingTimer <= 0)) {
+        this.conveyorTimer = Math.min(this.conveyorTimer, 1.35);
+      }
       const pool = isBowling
         ? ['wallnut', 'wallnut', 'wallnut', 'explodenut']
         : isBoss
@@ -1430,6 +1541,7 @@ window.PVZ = window.PVZ || {};
             'threepeater', 'potatomine', 'gatlingpea', 'wintermelon', 'cobcannon'
           ];
 
+      let beltDirty = false;
       // 屋顶 Boss 战防卡死保底：若屋顶花盆严重短缺且传送带满 8 张却一张花盆都没有，自动把最右侧冗余卡置换成花盆！
       if (isBoss && this.scene.isRoof && this.conveyorCards.length >= 8) {
         const potsOnRoof = this.plants.filter((p) => !p.dead && p.def.isPot).length;
@@ -1439,6 +1551,7 @@ window.PVZ = window.PVZ || {};
             const c = this.conveyorCards[ci];
             if (c.plantId !== 'iceshroom' && c.plantId !== 'jalapeno') {
               c.plantId = 'flowerpot';
+              beltDirty = true;
               break;
             }
           }
@@ -1446,13 +1559,23 @@ window.PVZ = window.PVZ || {};
       }
 
       if (this.conveyorTimer <= 0 && this.conveyorCards.length < 8) {
-        // 对齐原版 PvZ1 舒缓发牌节奏（Boss 战约 4.0 秒一张，滚球 2.8~4.0 秒，常规传送带 3.6~5.0 秒）
+        // 对齐原版 PvZ1 舒缓发牌节奏（滚球 2.3~3.3 秒且空带急救，Boss 战约 4.0 秒一张，常规传送带 3.6~5.0 秒）
         this.conveyorTimer = isBowling
-          ? Math.max(2.8, 4.0 - this.waveIndex * 0.06)
+          ? Math.max(2.3, 3.3 - this.waveIndex * 0.06)
           : isBoss
             ? 4.0
             : Math.max(3.6, 5.0 - this.waveIndex * 0.06);
         let pid = pool[Math.floor(Math.random() * pool.length)];
+        // 保龄球红坚果防非酋/防堵带均衡保底
+        if (isBowling) {
+          const explodeOnBelt = this.conveyorCards.filter((c) => c.plantId === 'explodenut').length;
+          if (explodeOnBelt >= 2 && pid === 'explodenut') {
+            pid = 'wallnut';
+          } else if ((this._bowlingPlainStreak || 0) >= 5) {
+            pid = 'explodenut';
+          }
+          this._bowlingPlainStreak = pid === 'explodenut' ? 0 : (this._bowlingPlainStreak || 0) + 1;
+        }
         // 原版 PvZ1 4-4 智能传送带动态权重与保底系统：
         // 1) 僵王蓄力火球/冰球时必补对应冰菇/辣椒
         // 2) 屋顶花盆偏少或无空花盆时强力保底发花盆，绝不出现满传送带没花盆卡死！
@@ -1485,17 +1608,19 @@ window.PVZ = window.PVZ || {};
           plantId: pid,
           x: 540
         });
+        beltDirty = true;
       }
       const cardStride = 64;
       for (let i = 0; i < this.conveyorCards.length; i++) {
         const card = this.conveyorCards[i];
         const minX = 6 + i * cardStride;
         if (card.x > minX) {
-          // 对齐原版 PvZ1 传送带平滑滑行速度（52px/s，方便从容点击拿牌）
-          card.x = Math.max(minX, card.x - 52 * dt);
+          // 对齐原版 PvZ1 传送带平滑滑行速度（56px/s，方便从容点击拿牌）
+          card.x = Math.max(minX, card.x - 56 * dt);
+          beltDirty = true;
         }
       }
-      this.ui.renderConveyorBelt();
+      if (beltDirty) this.ui.renderConveyorBelt();
     }
 
     updateBowlingNuts(dt) {
@@ -1503,29 +1628,50 @@ window.PVZ = window.PVZ || {};
         const n = this.bowlingNuts[i];
         n.x += n.vx * dt;
         n.y += n.vy * dt;
-        n.rot += dt * 11;
+        n.rot += dt * (11 + Math.min(8, (n.combo || 0) * 1.5));
 
-        // 上下草坪边缘反弹！
+        // 滚球草坪尘土尾迹
+        if (Math.random() < dt * 16) {
+          this.particles.spawnBurst(n.x - 16, n.y + 20, n.explosive ? ['#ff922b', '#ffd43b'] : ['#c9b99b', '#8ce959'], 1, {
+            speedMin: 10, speedMax: 42, gravity: 45, sizeMin: 2.5, sizeMax: 4.5, lifeMax: 0.28
+          });
+        }
+
+        // 上下草坪边缘弹性反弹 + 弹射音效与火花！
         const topEdge = this.getRowMetrics(0).yTop + 26;
         const botEdge = this.getRowMetrics(this.scene.rows - 1).yBot - 26;
-        if (n.y < topEdge) { n.y = topEdge; n.vy = Math.abs(n.vy); }
-        if (n.y > botEdge) { n.y = botEdge; n.vy = -Math.abs(n.vy); }
+        if (n.y < topEdge) {
+          n.y = topEdge;
+          n.vy = Math.abs(n.vy);
+          Audio.sfxBowlingRicochet(Math.max(1, n.combo));
+          this.particles.spawnBurst(n.x, topEdge - 6, ['#ffe066', '#ffffff', '#8ce959'], 8, { speedMax: 120 });
+        }
+        if (n.y > botEdge) {
+          n.y = botEdge;
+          n.vy = -Math.abs(n.vy);
+          Audio.sfxBowlingRicochet(Math.max(1, n.combo));
+          this.particles.spawnBurst(n.x, botEdge + 6, ['#ffe066', '#ffffff', '#8ce959'], 8, { speedMax: 120 });
+        }
 
         // 碰撞僵尸
         for (const z of this.zombies) {
           if (z.dead || z.charred || z.dyingTimer > 0 || n.hitIds.has(z.id)) continue;
-          if (Math.hypot(n.x - z.x, n.y - z.y) < 48) {
+          if (Math.hypot(n.x - z.x, n.y - z.y) < 50) {
             n.hitIds.add(z.id);
             if (n.explosive) {
-              // 爆炸红坚果：3×3 巨型烈焰核爆！
+              // 爆炸红坚果：3×3 巨型烈焰核爆 + 全屏火光 + 焦黑弹坑！
               window.PVZ.Audio.sfxExplosion(true);
+              this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.045);
               this.shake(0.45, 13);
-              this.particles.spawnRing(n.x, n.y, 170, '#ff4d2e', 14);
-              this.particles.spawnBurst(n.x, n.y, ['#ff4d2e', '#ff922b', '#ffd43b', '#343a40'], 42, { speedMax: 320 });
-              this.particles.spawnPopup(n.x, n.y - 28, '💥 红坚果核爆!!', '#ff6b6b', 1.5);
+              if (this.triggerScreenFlash) this.triggerScreenFlash('#ff6b4a', 0.34, 0.34);
+              this.particles.spawnCrater(n.x, n.y + 18, 46);
+              this.particles.spawnRing(n.x, n.y, 175, '#ff4d2e', 14);
+              this.particles.spawnRing(n.x, n.y, 115, '#ffe066', 8);
+              this.particles.spawnBurst(n.x, n.y, ['#ff4d2e', '#ff922b', '#ffd43b', '#343a40'], 46, { speedMax: 340 });
+              this.particles.spawnPopup(n.x, n.y - 28, '💥 红坚果核爆!!', '#ff6b6b', 1.55);
               for (const other of this.zombies) {
-                if (!other.dead && !other.charred && !other.dyingTimer && Math.hypot(other.x - n.x, other.y - n.y) < 165) {
-                  other.takeDamage(1800, { bypassShield: true, char: true });
+                if (!other.dead && !other.charred && !other.dyingTimer && Math.hypot(other.x - n.x, other.y - n.y) < 168) {
+                  other.takeDamage(1800, { bypassShield: true, char: true, unfreeze: true });
                 }
               }
               n.dead = true;
@@ -1534,19 +1680,46 @@ window.PVZ = window.PVZ || {};
               n.combo++;
               z.takeDamage(680, { bypassShield: true });
               window.PVZ.Audio.sfxBowlingHit(n.combo);
-              this.shake(0.16, 5);
-              this.particles.spawnBurst(z.x, z.y - 10, ['#e3b276', '#ffe066', '#ffffff'], 12);
+              if (n.combo >= 2) window.PVZ.Audio.sfxBowlingRicochet(n.combo);
+              this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.032);
+              this.shake(0.16, Math.min(9, 4.5 + n.combo * 0.9));
+              this.particles.spawnRing(z.x, z.y - 10, 44 + n.combo * 8, '#ffe066', 5);
+              this.particles.spawnBurst(z.x, z.y - 10, ['#e3b276', '#ffe066', '#ffffff'], 14, { speedMax: 210 });
+              // 连撞提速 + 分级加分与掉币（2连银币 / 3连金币 / 4+连钻石！）
+              n.vx = Math.min(510, n.vx * 1.06);
               if (n.combo >= 2) {
-                this.particles.spawnPopup(n.x, n.y - 36, `🎳 ${n.combo} 连撞!!`, '#ffe066', 1.1 + n.combo * 0.12);
-                if (n.combo >= 3) {
+                const bonusScore = n.combo >= 4 ? 600 : n.combo === 3 ? 350 : 150;
+                this.score += bonusScore;
+                const label = n.combo >= 4 ? `🎳 STRIKE!! ${n.combo}连撞 +${bonusScore}!` : `🎳 ${n.combo}连撞! +${bonusScore}`;
+                this.particles.spawnPopup(n.x, n.y - 38, label, n.combo >= 4 ? '#ff8787' : '#ffe066', 1.12 + Math.min(0.45, n.combo * 0.1));
+                if (n.combo === 2) {
+                  this.spawnCoin(z.x, z.y, 'silver');
+                } else if (n.combo === 3) {
                   this.spawnCoin(z.x, z.y, 'gold');
+                  if (window.PVZ.Achievements) window.PVZ.Achievements.unlock(this, 'bowling_strike');
+                } else if (n.combo >= 4) {
+                  this.spawnCoin(z.x, z.y, 'diamond');
                   if (window.PVZ.Achievements) window.PVZ.Achievements.unlock(this, 'bowling_strike');
                 }
               }
-              // 反弹斜向滚往相邻路线！
-              const midY = (topEdge + botEdge) * 0.5;
-              if (n.vy === 0) n.vy = n.y > midY ? -245 : 245;
-              else n.vy = -n.vy;
+              // 智能斜向弹射：优先锁向前方临近路线的下一只僵尸，否则按经典 40° 斜向交替弹射！
+              let nextTarget = null;
+              let bestDist = 420;
+              for (const cand of this.zombies) {
+                if (cand === z || cand.dead || cand.charred || cand.dyingTimer > 0 || n.hitIds.has(cand.id)) continue;
+                if (cand.x < n.x - 12 || cand.x > n.x + 420) continue;
+                if (Math.abs(cand.y - n.y) < 38) continue;
+                const d = Math.hypot(cand.x - n.x, cand.y - n.y);
+                if (d < bestDist) { bestDist = d; nextTarget = cand; }
+              }
+              const bounceVy = 295 + Math.min(60, n.combo * 14);
+              if (nextTarget) {
+                n.vy = nextTarget.y < n.y ? -bounceVy : bounceVy;
+              } else {
+                const midY = (topEdge + botEdge) * 0.5;
+                if (n.vy === 0) n.vy = n.y > midY ? -bounceVy : bounceVy;
+                else n.vy = n.vy > 0 ? -bounceVy : bounceVy;
+              }
               break;
             }
           }
@@ -1612,6 +1785,19 @@ window.PVZ = window.PVZ || {};
       }
     }
 
+    spawnIZombieSun(x, y, amount = 25) {
+      const ang = (Math.random() - 0.5) * 2.1;
+      this.suns.push({
+        x, y,
+        vx: Math.sin(ang) * (70 + Math.random() * 85),
+        vy: -175 - Math.random() * 75,
+        targetY: Math.min(670, y + 22 + Math.random() * 28),
+        amount, small: false, fromPlant: true, landed: false, bounced: false, collecting: false,
+        autoSweepTimer: 0.42 + Math.random() * 0.35,
+        life: 12.5, phase: Math.random() * 6
+      });
+    }
+
     spawnCoin(x, y, kind = 'silver') {
       const value = kind === 'diamond' ? 200 : kind === 'gold' ? 50 : 10;
       this.coins.push({
@@ -1671,6 +1857,8 @@ window.PVZ = window.PVZ || {};
       let best = null;
       let bestX = Infinity;
       for (const z of this.zombies) {
+        if (z.isBungee && z.bungeeState !== 'hold') continue;
+        if (z.jumpHeight > 45 && !z.hasBalloon) continue;
         if (!z.dead && !z.charred && z.dyingTimer <= 0 && !z.hypnotized && z.row === row && z.x >= minX && z.x <= effMaxX && z.x < bestX) {
           best = z;
           bestX = z.x;
@@ -1751,9 +1939,11 @@ window.PVZ = window.PVZ || {};
           : (this.waveIndex / Math.max(1, this.totalWaves));
         const endlessScale = isEndless ? (1 + Math.max(0, this.waveIndex - 12) * 0.06) : 1.0;
 
-        // 严格 S 型平滑出怪节奏：前 3 波温和发育，中后期旗帜大波逐步推向高潮
+        // 严格 S 型平滑出怪节奏：保龄球前期适度增怪方便开局连撞，其余模式前 3 波温和发育
         let count;
-        if (this.waveIndex === 1) {
+        if (this.mode === 'bowling' && this.waveIndex <= 3) {
+          count = this.waveIndex + 1;
+        } else if (this.waveIndex === 1) {
           count = 1;
         } else if (this.waveIndex === 2) {
           count = cfg.waveScale >= 1.6 ? 2 : 1;
@@ -2384,6 +2574,7 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.hitStopTimer = 0;
       this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       Audio.sfxWin();
 
@@ -2440,9 +2631,10 @@ window.PVZ = window.PVZ || {};
       this.shakeTimer = 0;
       this.shakeMaxDuration = 0;
       this.shakeAmp = 0;
+      this.hitStopTimer = 0;
       this.screenFlash = { color: '', alpha: 0, timer: 0, duration: 0.4 };
       Audio.sfxLose();
-      this.ui.showBanner('僵尸吃掉了你的脑子！', 'red', 2400);
+      this.ui.showBanner(this.mode === 'izombie' ? '阳光耗尽，未能吃光大脑！' : '僵尸吃掉了你的脑子！', 'red', 2400);
       this.scheduleUiTimer(1500, () => {
         if (this.state === 'defeat') this.ui.showResult(false, null);
       });
@@ -2475,6 +2667,20 @@ window.PVZ = window.PVZ || {};
 
       if (this.state !== 'playing') return;
 
+      // 桌面端锤僵尸模式隐藏系统默认箭头光标，让大木槌成为唯一精准准星
+      const wantWhackCursor = this.mode === 'whack' && !this.selectedPlant && !this.shovelActive && !this.pfActive && this.lastPointerType !== 'touch';
+      if (this._whackCursorOn !== wantWhackCursor) {
+        this._whackCursorOn = wantWhackCursor;
+        this.canvas.classList.toggle('whack-cursor', wantWhackCursor);
+      }
+
+      // 轻微打击顿帧（hit-stop）：仅短暂冻结实体步进 30~45ms，强化保龄球连撞/砸罐碎裂/重锤暴击打击质感！
+      if ((this.hitStopTimer || 0) > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        if (this.malletSwingTimer > 0) this.malletSwingTimer = Math.max(0, this.malletSwingTimer - dt * 0.35);
+        return;
+      }
+
       const gdt = dt * this.speedMult;
       this.elapsed += gdt;
 
@@ -2495,7 +2701,44 @@ window.PVZ = window.PVZ || {};
       if (this.malletSwingTimer > 0) this.malletSwingTimer = Math.max(0, this.malletSwingTimer - dt);
       if (this.whackComboTimer > 0) {
         this.whackComboTimer -= dt;
-        if (this.whackComboTimer <= 0) this.whackCombo = 0;
+        if (this.whackComboTimer <= 0) {
+          this.whackCombo = 0;
+          this.ui.updateProgress();
+        }
+      }
+      // 砸罐子飞行植物卡动画更新
+      if (this.flyingVaseCards && this.flyingVaseCards.length > 0) {
+        for (let i = this.flyingVaseCards.length - 1; i >= 0; i--) {
+          const fc = this.flyingVaseCards[i];
+          fc.t = Math.min(1, fc.t + dt / fc.dur);
+          const u = 1 - Math.pow(1 - fc.t, 3);
+          const omu = 1 - u;
+          fc.x = omu * omu * fc.startX + 2 * omu * u * fc.ctrlX + u * u * fc.destX;
+          fc.y = omu * omu * fc.startY + 2 * omu * u * fc.ctrlY + u * u * fc.destY;
+          fc.scale = 1.05 - u * 0.22;
+          fc.rot = Math.sin(u * Math.PI) * 0.18;
+          if (Math.random() < dt * 24) {
+            this.particles.spawnBurst(fc.x, fc.y, ['#b2f2bb', '#ffe066'], 1, { speedMax: 35, gravity: 15, sizeMin: 2, sizeMax: 4, lifeMax: 0.26 });
+          }
+          if (fc.t >= 1) {
+            this.flyingVaseCards.splice(i, 1);
+            if (this.conveyorCards.length < 8) {
+              this.conveyorCards.push({
+                uid: `vb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                plantId: fc.plantId,
+                x: Math.max(6 + this.conveyorCards.length * 64, 6 + this.conveyorCards.length * 64 + 34)
+              });
+              Audio.sfxSeedLift();
+              this.ui.renderConveyorBelt();
+            } else {
+              this._vaseCardOverflowQueue.push(fc.plantId);
+            }
+          }
+        }
+      }
+      // 我是僵尸大脑被啃脉冲衰减
+      for (const br of this.brains) {
+        if ((br.bitePulse || 0) > 0) br.bitePulse = Math.max(0, br.bitePulse - dt);
       }
 
       // 冰道融化计时
@@ -2542,8 +2785,8 @@ window.PVZ = window.PVZ || {};
         }
       } else if (this.mode === 'izombie') {
         this.ui.updateCallWaveButton(false);
-        // 如果场上没有活着的僵尸且阳光不足 50 且还有大脑未吃 -> 判定挑战失败！
-        if (this.zombies.length === 0 && this.sun < 50 && this.brains.some((b) => !b.eaten)) {
+        // 必须场内无僵尸、无飞行/落地阳光、且阳光不足 50 仍有剩余大脑，才判失败（防止爆阳光雨途中误判！）
+        if (this.zombies.length === 0 && this.suns.length === 0 && this.sun < 50 && this.brains.some((b) => !b.eaten) && !this._izWinScheduled) {
           this.triggerDefeat();
           return;
         }
@@ -2553,25 +2796,32 @@ window.PVZ = window.PVZ || {};
           this.whackTimer -= gdt;
           if (this.whackTimer <= 0) {
             const batch = this.whackSpawned > 16 ? 2 : 1;
-            for (let b = 0; b < batch && this.whackSpawned < this.whackTotal; b++) {
-              const gr = this.graves[Math.floor(Math.random() * this.graves.length)];
+            const availGraves = this.graves.slice();
+            for (let b = 0; b < batch && this.whackSpawned < this.whackTotal && availGraves.length > 0; b++) {
+              const gIdx = Math.floor(Math.random() * availGraves.length);
+              const gr = availGraves.splice(gIdx, 1)[0];
               const pool = this.whackSpawned < 6
                 ? ['basic', 'conehead']
                 : this.whackSpawned < 16
                   ? ['basic', 'conehead', 'buckethead', 'newspaper']
                   : ['conehead', 'buckethead', 'newspaper', 'jackbox'];
               const zt = pool[Math.floor(Math.random() * pool.length)];
-              const nz = new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true });
-              gr.shakeTimer = 0.75;
-              this.zombies.push(nz);
               this.whackSpawned++;
-              this.particles.spawnBurst(gr.x, gr.y + 14, ['#5c3c22', '#7a5230', '#868e96'], 12, { speedMax: 100, lift: 80 });
+              // 0.55s 墓碑震动+扬土前摇预警，让玩家预判落点爽快抢锤！
+              gr.shakeTimer = 1.05;
+              this.particles.spawnBurst(gr.x, gr.y + 18, ['#5c3c22', '#7a5230', '#868e96'], 10, { speedMax: 95, lift: 75 });
+              this.scheduleGameTask(0.52, () => {
+                if (!this.graves.includes(gr)) return;
+                const nz = new Zombie(zt, gr.row, gr.x, this, { risingFromGrave: true });
+                this.zombies.push(nz);
+                this.particles.spawnBurst(gr.x, gr.y + 14, ['#5c3c22', '#7a5230', '#868e96'], 14, { speedMax: 115, lift: 90 });
+              });
             }
             Audio.sfxZombieGroan();
-            this.whackTimer = Math.max(1.05, 2.35 - (this.whackSpawned / this.whackTotal) * 1.15);
+            this.whackTimer = Math.max(1.15, 2.35 - (this.whackSpawned / this.whackTotal) * 1.1);
             this.ui.updateProgress();
           }
-        } else if (aliveEnemies === 0) {
+        } else if (aliveEnemies === 0 && !this.scheduledTasks.some((tk) => tk.matchId === this.matchId)) {
           this.triggerVictory();
           return;
         }
@@ -2740,6 +2990,12 @@ window.PVZ = window.PVZ || {};
           }
           if (s.y >= s.targetY) { s.y = s.targetY; s.landed = true; }
         }
+        if (s.autoSweepTimer !== undefined && !s.collecting) {
+          s.autoSweepTimer -= dt;
+          if (s.autoSweepTimer <= 0) {
+            this.collectSun(s);
+          }
+        }
         if (this.autoCollectSun && s.landed) {
           this.collectSun(s);
         }
@@ -2857,9 +3113,16 @@ window.PVZ = window.PVZ || {};
       for (const m of this.lawnmowers) {
         if (!m.used) renderables.push({ y: m.y, draw: () => Renderer.drawLawnmower(ctx, m, this.time) });
       }
+      const planterns = this.mode === 'vasebreaker'
+        ? this.plants.filter((pl) => !pl.dead && pl.type === 'plantern')
+        : null;
+      const hoverVase = (this.mode === 'vasebreaker' && !this.selectedPlant && !this.shovelActive && !this.pfActive)
+        ? this.findVaseAtPos(this.mouse.worldX, this.mouse.worldY, 0)
+        : null;
       for (const v of this.vases) {
-        const isHov = !!(this.hoverCell && this.hoverCell.row === v.row && this.hoverCell.col === v.col && !this.selectedPlant);
-        renderables.push({ y: v.y + 1, draw: () => Renderer.drawVase(ctx, v, this.time, isHov) });
+        const isHov = v === hoverVase;
+        const isRev = !!(planterns && planterns.some((pl) => Math.abs(pl.row - v.row) <= 1 && Math.abs(pl.col - v.col) <= 1));
+        renderables.push({ y: v.y + 1, draw: () => Renderer.drawVase(ctx, v, this.time, isHov, isRev) });
       }
       for (const p of this.plants) {
         if (!p.def.isCarrier && !p.def.isPot) {
@@ -2895,6 +3158,12 @@ window.PVZ = window.PVZ || {};
       for (const c of this.coins) Renderer.drawCoin(ctx, c, this.time);
       for (const s of this.suns) Renderer.drawSun(ctx, s, this.time);
       for (const d of this.pfDrops) Renderer.drawPlantFoodDrop(ctx, d, this.time);
+      if (this.flyingVaseCards) {
+        for (const fc of this.flyingVaseCards) Renderer.drawFlyingVaseCard(ctx, fc);
+      }
+      if (this.mode === 'whack' && this.state === 'playing') {
+        Renderer.drawWhackComboHUD(ctx, this, this.time);
+      }
 
       if (this.state === 'playing') {
         if (this.aimingCob) {
@@ -2942,7 +3211,10 @@ window.PVZ = window.PVZ || {};
         } else if (this.pfActive) {
           Renderer.drawPlantFoodDrop(ctx, { x: this.mouse.worldX, y: this.mouse.worldY }, this.time);
         } else if (this.mode === 'whack') {
-          Renderer.drawMallet(ctx, this.mouse.worldX, this.mouse.worldY, this.malletSwingTimer);
+          // 移动端触屏仅在挥击瞬间于落点显示大木槌，彻底消除静止浮槌挡屏！
+          if (this.lastPointerType !== 'touch' || this.malletSwingTimer > 0) {
+            Renderer.drawMallet(ctx, this.mouse.worldX, this.mouse.worldY, this.malletSwingTimer, 0.22);
+          }
         }
       }
 
@@ -3049,9 +3321,22 @@ window.PVZ = window.PVZ || {};
         this.mouse.y = pos.y;
         this.mouse.worldX = pos.worldX;
         this.mouse.worldY = pos.worldY;
-        const touchBonus = e.pointerType === 'touch' ? 14 : 0;
+        this.lastPointerType = e.pointerType || 'mouse';
+        const touchBonus = e.pointerType === 'touch' ? 16 : 0;
         const holdingAction = !!(this.aimingCob || this.pfActive || this.shovelActive || this.selectedPlant);
-        // 空手状态先捡阳光/金币/能量豆；持握植物/核弹准星/铲子/能量豆时绝不被银币阳光劫持救急操作！
+        // 锤僵尸模式空手点击优先判重锤（防止墓碑上的硬币吞掉锤击！），未命中僵尸再捡金币阳光
+        if (!holdingAction && this.mode === 'whack') {
+          if (this.tryWhackAt(pos.worldX, pos.worldY, e.pointerType === 'touch' ? 20 : 0)) return;
+          this.tryCollectAt(pos.worldX, pos.worldY, touchBonus);
+          return;
+        }
+        // 砸罐子模式空手点击先按罐子视觉中心精准命中（修复高罐顶缘点歪上一行）
+        if (!holdingAction && this.mode === 'vasebreaker') {
+          if (this.tryCollectAt(pos.worldX, pos.worldY, touchBonus)) return;
+          const hitVase = this.findVaseAtPos(pos.worldX, pos.worldY, touchBonus);
+          if (hitVase && this.trySmashVaseAt(hitVase.row, hitVase.col, hitVase)) return;
+        }
+        // 其余模式空手状态先捡阳光/金币/能量豆；持握植物/核弹准星/铲子/能量豆时绝不被银币阳光劫持救急操作！
         if (!holdingAction && this.tryCollectAt(pos.worldX, pos.worldY, touchBonus)) return;
 
         const cell = this.worldToCell(pos.worldX, pos.worldY);
